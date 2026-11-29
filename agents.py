@@ -1,5 +1,6 @@
 from langchain.agents import create_agent
-from langchain_openai import ChatOpenAI
+from langchain_groq import ChatGroq
+import os
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.output_parsers import StrOutputParser
 from tools import web_search , scrape_url 
@@ -8,7 +9,12 @@ from dotenv import load_dotenv
 load_dotenv()
 
 #model setup 
-llm = ChatOpenAI(model = "gpt-4o-mini",temperature=0)
+llm = ChatGroq(
+    model=os.getenv("GROQ_MODEL", "openai/gpt-oss-20b"),
+    temperature=0,
+    max_retries=3,
+    timeout=60
+)
 
 
 #1st agent 

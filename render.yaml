@@ -1,0 +1,45 @@
+services:
+  - type: web
+    name: researchmind
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    autoDeploy: false
+    envVars:
+      - key: RESEARCH_PUBLIC_ACCESS
+        value: "1"
+      - key: RESEARCH_SECURE_COOKIES
+        value: "1"
+      - key: RESEARCH_MEMORY_BACKEND
+        value: mongodb
+      - key: MONGODB_DATABASE
+        value: researchmind
+      - key: MONGODB_URI
+        sync: false
+      - key: RESEARCH_PUBLIC_ORIGIN
+        sync: false
+      - key: RESEARCH_LIVE_ENABLED
+        value: "0"
+      - key: RESEARCH_GLOBAL_DAILY_LIMIT
+        value: "20"
+      - key: RESEARCH_USER_DAILY_LIMIT
+        value: "3"
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GROQ_MODEL
+        value: openai/gpt-oss-20b
+      - key: TAVILY_API_KEY
+        sync: false
+      - key: RESEARCH_PUBLIC_REGISTRATION
+        value: "0"
+      - key: RESEARCH_LIVE_USERS
+        value: ""
+      - key: RESEARCH_DEMO_GLOBAL_LIMIT
+        value: "100"
+      - key: RESEARCH_DEMO_USER_LIMIT
+        value: "10"
+      - key: RESEARCH_REPORT_LIMIT
+        value: "25"
+      - key: RESEARCH_REPORT_MAX_BYTES
+        value: "262144"

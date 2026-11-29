@@ -1,0 +1,51 @@
+{
+  "dataset_type": "synthetic stress benchmark",
+  "retrieval": [
+    {
+      "documents": 100,
+      "queries": 50,
+      "workers": 4,
+      "indexing_seconds": 0.1842,
+      "hit_at_1": 1,
+      "hit_at_3": 1,
+      "median_latency_ms": 2.551,
+      "p95_latency_ms": 14.241,
+      "queries_per_second": 804.71
+    },
+    {
+      "documents": 1000,
+      "queries": 50,
+      "workers": 4,
+      "indexing_seconds": 0.0176,
+      "hit_at_1": 1,
+      "hit_at_3": 1,
+      "median_latency_ms": 4.856,
+      "p95_latency_ms": 13.916,
+      "queries_per_second": 585.51
+    },
+    {
+      "documents": 5000,
+      "queries": 50,
+      "workers": 4,
+      "indexing_seconds": 0.0955,
+      "hit_at_1": 1,
+      "hit_at_3": 1,
+      "median_latency_ms": 13.733,
+      "p95_latency_ms": 24.831,
+      "queries_per_second": 254.57
+    }
+  ],
+  "citations": {
+    "cases": 1000,
+    "correct": 1000,
+    "accuracy": 1.0,
+    "duration_seconds": 0.0234
+  },
+  "gateway_recovery": {
+    "simulated_outages": 20,
+    "successful_recoveries": 20,
+    "recovery_rate": 1.0,
+    "duration_seconds": 0.0006
+  },
+  "live_api_requests": 0
+}

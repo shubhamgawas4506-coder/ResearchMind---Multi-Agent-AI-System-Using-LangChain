@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1">
+    <title>ResearchMind</title>
+    <link rel="icon" type="image/svg+xml"
+          href="/static/favicon.svg">
+    <link rel="stylesheet" href="/static/style.css">
+    <script src="/static/session.js" defer></script>
+    <script src="/static/app.js" defer></script>
+</head>
+<body>
+
+<div class="layout">
+
+    <aside class="sidebar">
+
+        <div class="brand">
+            <div class="logo">R.</div>
+            ResearchMind
+        </div>
+
+        <div class="version">RESEARCH ENGINE / V2.0</div>
+
+        <button id="newResearch" class="new-button">
+            + New research
+        </button>
+
+        <div class="section-label">RESEARCH HISTORY</div>
+
+        <input id="historySearch"
+               placeholder="Search history"
+               autocomplete="off">
+
+        <div id="history"></div>
+
+        <div class="account-panel">
+        <span id="accountName">Loading account...</span>
+        <button id="logoutButton">Sign out</button>
+    </div>
+
+    <div class="sidebar-footer">
+            <span class="status-dot"></span>
+            <span id="health">Connecting</span>
+        </div>
+
+    </aside>
+
+    <main>
+
+        <header>
+            <span>Research workspace</span>
+            <span class="tag">ENGINE V2</span>
+        </header>
+
+        <section class="workspace">
+
+            <div class="eyebrow">
+                INTELLIGENT RESEARCH SYSTEM
+            </div>
+
+            <h1>Research beyond<br>the surface.</h1>
+
+            <p class="intro">
+                Explore evidence, compare sources and generate
+                structured research reports with autonomous agents.
+            </p>
+
+            <form id="researchForm">
+
+                <textarea id="topic"
+                    maxlength="2000"
+                    required
+                    placeholder="What would you like to research?"
+                ></textarea>
+
+                <div class="settings">
+
+                    <label>
+                        Research mode
+                        <select id="mode">
+                            <option value="quick">Quick research</option>
+                            <option value="deep">Deep research</option>
+                            <option value="academic">Academic research</option>
+                            <option value="document">Document research</option>
+                        </select>
+                    </label>
+
+                    <label>
+                        Model provider
+                        <select id="provider">
+                            <option value="groq">Groq</option>
+                            <option value="ollama">Ollama</option>
+                        </select>
+                    </label>
+
+                </div>
+
+                <textarea id="documentText"
+                    maxlength="100000"
+                    placeholder="Paste document text here"
+                    hidden></textarea>
+
+                <div id="documentOptions" hidden>
+
+        <label>
+            Upload PDF (maximum 5 MB)
+            <input id="pdfFile"
+                   type="file"
+                   accept=".pdf,application/pdf">
+        </label>
+
+        <label class="demo-label">
+            <input id="externalConsent" type="checkbox">
+            Allow selected document excerpts to be sent
+            to Groq during live research.
+        </label>
+
+        <p class="privacy-note">
+            Research evidence is saved in local history.
+            Upload only documents you are permitted to process.
+        </p>
+
+    </div>
+
+    <div class="form-footer">
+
+                    <label class="demo-label">
+                        <input type="checkbox" id="demo" checked>
+                        Developer demo (no API usage)
+                    </label>
+
+                    <button id="submitButton" type="submit">
+                        Start research
+                    </button>
+
+                </div>
+
+            </form>
+
+            <div id="message" role="status"></div>
+
+    <section id="liveProgress" class="panel" hidden>
+        <h3>Agent activity</h3>
+        <div id="progressEvents" aria-live="polite"></div>
+    </section>
+
+    <section class="panel" id="analyticsPanel">
+        <h3>Research analytics</h3>
+        <div id="analyticsSummary">Loading...</div>
+    </section>
+
+            <section id="results" hidden>
+
+                <div class="result-header">
+                    <h2>Research results</h2>
+                    <div class="export-controls">
+
+        <select id="exportFormat" aria-label="Export format">
+            <option value="pdf">PDF</option>
+            <option value="docx">Word</option>
+            <option value="md">Markdown</option>
+            <option value="json">JSON</option>
+        </select>
+
+        <button id="download">Download</button>
+
+    </div>
+                </div>
+
+                <div class="metrics">
+
+                    <article>
+                        <small>Sources</small>
+                        <strong id="sourceCount">0</strong>
+                    </article>
+
+                    <article>
+                        <small>Quality score</small>
+                        <strong id="qualityScore">--</strong>
+                    </article>
+
+                    <article>
+                        <small>Live model attempts</small>
+                        <strong id="modelCalls">0</strong>
+                    </article>
+
+                </div>
+
+                <div id="reportNotice" class="notice"></div>
+
+                <article class="panel">
+                    <h3>Research report</h3>
+                    <div id="report"></div>
+                </article>
+
+                <article class="panel">
+                    <h3>Evidence sources</h3>
+                    <div id="sources"></div>
+                </article>
+
+                <article class="panel">
+                    <h3>AI review</h3>
+                    <div id="review"></div>
+                </article>
+
+                <article class="panel">
+                    <h3>Execution trace</h3>
+                    <div id="events"></div>
+                </article>
+
+            </section>
+
+        </section>
+
+    </main>
+
+</div>
+
+</body>
+</html>

@@ -1,0 +1,177 @@
+{
+  "project": "ResearchMind",
+  "benchmark_version": "1.0",
+  "timestamp": "2026-11-29T18:10:17.486013+00:00",
+  "environment": {
+    "python": "3.12.10",
+    "platform": "Windows-11-10.0.26200-SP0",
+    "processor": "Intel64 Family 6 Model 126 Stepping 5, GenuineIntel"
+  },
+  "dataset_type": "synthetic offline evaluation",
+  "retrieval": {
+    "cases": 12,
+    "indexing_ms": 19.595,
+    "hit_at_1": 1,
+    "hit_at_3": 1,
+    "mrr_at_3": 1.0,
+    "median_latency_ms": 1.48,
+    "p95_latency_ms": 1.949
+  },
+  "citations": {
+    "cases": 8,
+    "correct": 8,
+    "accuracy": 1.0,
+    "details": [
+      {
+        "report": "Valid research finding [S1].",
+        "expected": true,
+        "actual": true
+      },
+      {
+        "report": "Valid research finding [S2].",
+        "expected": true,
+        "actual": true
+      },
+      {
+        "report": "Valid research finding [S1, S2].",
+        "expected": true,
+        "actual": true
+      },
+      {
+        "report": "Multiple sources [S3] and [S4].",
+        "expected": true,
+        "actual": true
+      },
+      {
+        "report": "Unknown research source [S99].",
+        "expected": false,
+        "actual": false
+      },
+      {
+        "report": "Mixed references [S1, S99].",
+        "expected": false,
+        "actual": false
+      },
+      {
+        "report": "Research finding without citations.",
+        "expected": false,
+        "actual": false
+      },
+      {
+        "report": "",
+        "expected": false,
+        "actual": false
+      }
+    ]
+  },
+  "claims": {
+    "method": "heuristic claim analysis",
+    "semantic_verification": false,
+    "cases": [
+      {
+        "name": "supported numerical claim",
+        "assessment": {
+          "claims_analyzed": 1,
+          "lexically_matched": 1,
+          "coverage": 1.0,
+          "findings": [
+            {
+              "claim": "The experiment included 200 samples and achieved 85 percent accuracy [S6].",
+              "status": "lexical_match",
+              "overlap": 1.0,
+              "missing_numbers": []
+            }
+          ],
+          "method": "heuristic_lexical_review",
+          "semantic_verification": false
+        }
+      },
+      {
+        "name": "unsupported numerical claim",
+        "assessment": {
+          "claims_analyzed": 1,
+          "lexically_matched": 0,
+          "coverage": 0.0,
+          "findings": [
+            {
+              "claim": "The experiment included 900 samples and achieved 99 percent accuracy [S6].",
+              "status": "numerical_review_required",
+              "overlap": 1.0,
+              "missing_numbers": [
+                "900",
+                "99"
+              ]
+            }
+          ],
+          "method": "heuristic_lexical_review",
+          "semantic_verification": false
+        }
+      },
+      {
+        "name": "uncited claim",
+        "assessment": {
+          "claims_analyzed": 1,
+          "lexically_matched": 0,
+          "coverage": 0.0,
+          "findings": [
+            {
+              "claim": "The experiment included many samples and achieved excellent classification accuracy.",
+              "status": "uncited",
+              "overlap": 0.0,
+              "missing_numbers": []
+            }
+          ],
+          "method": "heuristic_lexical_review",
+          "semantic_verification": false
+        }
+      }
+    ]
+  },
+  "workflow": {
+    "repetitions": 5,
+    "reports_generated": 5,
+    "report_generation_rate": 1,
+    "median_latency_seconds": 0.0136,
+    "p95_latency_seconds": 0.015,
+    "peak_python_memory_mb": 0.047,
+    "live_api_requests": 0,
+    "outcomes": [
+      {
+        "report_generated": true,
+        "sources": 1,
+        "agent_events": 19,
+        "complete": true,
+        "demo": true
+      },
+      {
+        "report_generated": true,
+        "sources": 1,
+        "agent_events": 19,
+        "complete": true,
+        "demo": true
+      },
+      {
+        "report_generated": true,
+        "sources": 1,
+        "agent_events": 19,
+        "complete": true,
+        "demo": true
+      },
+      {
+        "report_generated": true,
+        "sources": 1,
+        "agent_events": 19,
+        "complete": true,
+        "demo": true
+      },
+      {
+        "report_generated": true,
+        "sources": 1,
+        "agent_events": 19,
+        "complete": true,
+        "demo": true
+      }
+    ]
+  },
+  "live_api_requests": 0
+}

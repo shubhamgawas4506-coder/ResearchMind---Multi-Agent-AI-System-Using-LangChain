@@ -1,0 +1,308 @@
+import asyncio
+import os
+
+from contextvars import ContextVar
+
+from fastapi import HTTPException, Request
+from fastapi.responses import JSONResponse, RedirectResponse
+from pydantic import BaseModel, Field
+
+from researchmind.auth.store import AuthStore
+from researchmind.auth.limiter import RateLimiter
+
+
+current_owner = ContextVar(
+    "research_owner",
+    default="local"
+)
+
+
+class Credentials(BaseModel):
+
+    username: str = Field(
+        min_length=3,
+        max_length=32
+    )
+
+    password: str = Field(
+        min_length=1,
+        max_length=128
+    )
+
+
+def install_auth(
+    app,
+    db_path=None,
+    enabled=True,
+    store=None,
+    public_deployment=False,
+    public_registration=False
+):
+
+    store = store if store is not None else AuthStore(db_path)
+
+    login_limit = RateLimiter(
+        limit=10,
+        window=60
+    )
+
+    global_auth_limit = RateLimiter(
+        limit=30,
+        window=60
+    )
+
+    account_auth_limit = RateLimiter(
+        limit=10,
+        window=60
+    )
+
+    research_limit = RateLimiter(
+        limit=5,
+        window=60
+    )
+
+    secure_cookie = (
+        os.getenv("RESEARCH_SECURE_COOKIES") == "1"
+    )
+
+    app.state.auth_store = store
+
+    @app.middleware("http")
+    async def authenticate_request(request: Request, call_next):
+
+        path = request.url.path
+
+        public = (
+            path.startswith("/static/")
+            or path in {
+                "/login",
+                "/favicon.ico",
+                "/api/health",
+                "/api/auth/login",
+                "/api/auth/register"
+            }
+        )
+
+        if not enabled or public:
+            return await call_next(request)
+
+        token = request.cookies.get("rm_session")
+
+        user = await asyncio.to_thread(
+            store.resolve_session,
+            token
+        )
+
+        if not user:
+
+            if path == "/":
+                return RedirectResponse("/login", status_code=303)
+
+            return JSONResponse(
+                {"detail": "Authentication required"},
+                status_code=401
+            )
+
+        if request.method not in {"GET", "HEAD", "OPTIONS"}:
+
+            valid = await asyncio.to_thread(
+                store.verify_csrf,
+                token,
+                request.headers.get("X-CSRF-Token")
+            )
+
+            if not valid:
+
+                return JSONResponse(
+                    {"detail": "Invalid CSRF token"},
+                    status_code=403
+                )
+
+        if path in {
+            "/api/research",
+            "/api/research/stream"
+        }:
+
+            research_limit.cleanup()
+
+            if not research_limit.allow(user["id"]):
+
+                return JSONResponse(
+                    {"detail": "Research rate limit exceeded"},
+                    status_code=429,
+                    headers={"Retry-After": "60"}
+                )
+
+        request.state.user = user
+
+        context = current_owner.set(user["id"])
+
+        try:
+
+            return await call_next(request)
+
+        finally:
+
+            current_owner.reset(context)
+
+    def check_login_limit(request, username):
+
+        if public_deployment:
+
+            global_auth_limit.cleanup()
+            account_auth_limit.cleanup()
+
+            if (
+                not global_auth_limit.allow("global")
+                or not account_auth_limit.allow(
+                    username.strip().lower()
+                )
+            ):
+                raise HTTPException(
+                    429,
+                    "Too many authentication attempts",
+                    headers={"Retry-After": "60"}
+                )
+
+
+        login_limit.cleanup()
+
+        address = (
+            request.client.host
+            if request.client else "unknown"
+        )
+
+        if not login_limit.allow(address):
+
+            raise HTTPException(
+                429,
+                "Too many authentication attempts",
+                headers={"Retry-After": "60"}
+            )
+
+    def session_response(user, session):
+
+        response = JSONResponse({
+            "user": user,
+            "authenticated": True
+        })
+
+        response.set_cookie(
+            "rm_session",
+            session["token"],
+            httponly=True,
+            secure=secure_cookie,
+            samesite="strict",
+            max_age=store.SESSION_TTL,
+            path="/"
+        )
+
+        response.set_cookie(
+            "rm_csrf",
+            session["csrf"],
+            httponly=False,
+            secure=secure_cookie,
+            samesite="strict",
+            max_age=store.SESSION_TTL,
+            path="/"
+        )
+
+        return response
+
+    @app.post("/api/auth/register")
+    async def register(body: Credentials, request: Request):
+
+        if public_deployment and not public_registration:
+            raise HTTPException(
+                403, "Public registration is disabled"
+            )
+
+        check_login_limit(request, body.username)
+
+        try:
+
+            user = await asyncio.to_thread(
+                store.register,
+                body.username,
+                body.password
+            )
+
+        except ValueError as exc:
+
+            raise HTTPException(
+                400,
+                str(exc)
+            ) from exc
+
+        await asyncio.to_thread(
+            store.revoke_session,
+            request.cookies.get("rm_session")
+        )
+
+        session = await asyncio.to_thread(
+            store.create_session,
+            user["id"]
+        )
+
+        return session_response(user, session)
+
+    @app.post("/api/auth/login")
+    async def login(body: Credentials, request: Request):
+
+        check_login_limit(request, body.username)
+
+        user = await asyncio.to_thread(
+            store.authenticate,
+            body.username,
+            body.password
+        )
+
+        if not user:
+
+            raise HTTPException(
+                401,
+                "Invalid username or password"
+            )
+
+        await asyncio.to_thread(
+            store.revoke_session,
+            request.cookies.get("rm_session")
+        )
+
+        session = await asyncio.to_thread(
+            store.create_session,
+            user["id"]
+        )
+
+        return session_response(user, session)
+
+    @app.get("/api/auth/me")
+    async def me(request: Request):
+
+        user = getattr(
+            request.state,
+            "user",
+            None
+        )
+
+        if not user:
+            raise HTTPException(401, "Authentication required")
+
+        return {"user": user}
+
+    @app.post("/api/auth/logout")
+    async def logout(request: Request):
+
+        await asyncio.to_thread(
+            store.revoke_session,
+            request.cookies.get("rm_session")
+        )
+
+        response = JSONResponse({
+            "authenticated": False
+        })
+
+        response.delete_cookie("rm_session", path="/")
+        response.delete_cookie("rm_csrf", path="/")
+
+        return response

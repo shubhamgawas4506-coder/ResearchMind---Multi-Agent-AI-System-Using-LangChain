@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1">
+    <title>ResearchMind | Account</title>
+    <link rel="icon" href="/static/favicon.svg">
+    <link rel="stylesheet" href="/static/style.css">
+    <script src="/static/login.js" defer></script>
+</head>
+<body class="auth-page">
+
+    <main class="auth-card">
+
+        <div class="brand">
+            <div class="logo">R.</div>
+            ResearchMind
+        </div>
+
+        <div class="eyebrow">
+            YOUR RESEARCH WORKSPACE
+        </div>
+
+        <h1 id="authTitle">Welcome back.</h1>
+
+        <p class="privacy-note">
+            Sign in to access your private research history.
+        </p>
+
+        <form id="authForm">
+
+            <label>
+                Username
+                <input id="username"
+                       required
+                       minlength="3"
+                       maxlength="32"
+                       autocomplete="username">
+            </label>
+
+            <label>
+                Password
+                <input id="password"
+                       type="password"
+                       required
+                       maxlength="128"
+                       autocomplete="current-password">
+            </label>
+
+            <button id="authSubmit" type="submit">
+                Sign in
+            </button>
+
+        </form>
+
+        <p id="authMessage" role="status"></p>
+
+        <button id="switchAuth" type="button">
+            Create an account
+        </button>
+
+    </main>
+
+</body>
+</html>

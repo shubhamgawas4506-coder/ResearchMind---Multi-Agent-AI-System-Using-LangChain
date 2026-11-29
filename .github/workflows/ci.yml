@@ -1,0 +1,43 @@
+name: ResearchMind CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  offline-tests:
+    runs-on: ubuntu-latest
+
+    env:
+      RESEARCH_PUBLIC_ACCESS: "0"
+      RESEARCH_MEMORY_BACKEND: sqlite
+      RESEARCH_LIVE_ENABLED: "0"
+      RESEARCH_SECURE_COOKIES: "0"
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+
+      - name: Dependency validation
+        run: python -m pip check
+
+      - name: Compile Python
+        run: python -m compileall -q researchmind tests
+
+      - name: Offline regression tests
+        run: python -m pytest tests -q
+
+      - name: Build Docker image
+        run: docker build -t researchmind:ci .
