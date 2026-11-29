@@ -3315,3 +3315,196 @@ details summary {
         transition: none;
     }
 }
+
+
+/* RESEARCHMIND PREMIUM CONFIRMATION */
+
+dialog.rm-confirm-dialog {
+    position: fixed !important;
+    inset: 0 !important;
+    margin: auto !important;
+    width: min(420px, calc(100vw - 32px)) !important;
+    max-width: calc(100vw - 32px) !important;
+    max-height: calc(100dvh - 32px);
+    box-sizing: border-box;
+    padding: 26px !important;
+    background: #1b1c1c !important;
+    color: #ededeb !important;
+    border: 1px solid #373939 !important;
+    border-radius: 20px !important;
+    box-shadow: 0 24px 90px rgba(0,0,0,.5);
+    font-family: inherit;
+    overflow: auto;
+}
+
+dialog.rm-confirm-dialog[open] {
+    display: block !important;
+    animation: rmConfirmEnter .24s
+        cubic-bezier(.16,1,.3,1) both;
+}
+
+dialog.rm-confirm-dialog::backdrop {
+    background: rgba(0,0,0,.65);
+    backdrop-filter: blur(5px);
+    animation: rmBackdropEnter .2s ease both;
+}
+
+.rm-confirm-dialog .rm-confirm-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 22px;
+}
+
+.rm-confirm-dialog .rm-confirm-icon {
+    width: 46px;
+    height: 46px;
+    display: grid;
+    place-items: center;
+    background: #382526;
+    border: 1px solid #503032;
+    color: #ee9999;
+    border-radius: 13px;
+}
+
+.rm-confirm-dialog .rm-confirm-close {
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    padding: 0 !important;
+    background: transparent !important;
+    border: 0 !important;
+    color: #999 !important;
+    border-radius: 8px;
+    cursor: pointer;
+}
+
+.rm-confirm-dialog h2 {
+    font-size: 21px !important;
+    font-weight: 650 !important;
+    letter-spacing: -.6px;
+    line-height: 1.3;
+    margin: 0 0 12px !important;
+    color: #f0f0ee !important;
+}
+
+.rm-confirm-dialog .rm-confirm-description {
+    font-size: 13px !important;
+    font-weight: 400;
+    line-height: 1.75;
+    color: #aaaead;
+    margin: 0 0 20px !important;
+}
+
+.rm-confirm-dialog .rm-confirm-record {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    background: #131414;
+    border: 1px solid #303232;
+    border-radius: 10px;
+    padding: 13px;
+    font-size: 12px;
+    color: #d2d5d3;
+}
+
+.rm-confirm-record svg {
+    flex-shrink: 0;
+    color: #969b98;
+}
+
+.rm-confirm-record span {
+    overflow-wrap: anywhere;
+    min-width: 0;
+}
+
+.rm-confirm-dialog .rm-confirm-warning {
+    font-size: 11px !important;
+    color: #989b99;
+    margin: 13px 0 24px !important;
+}
+
+.rm-confirm-dialog .rm-confirm-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+}
+
+.rm-confirm-dialog .rm-confirm-actions button {
+    width: 100% !important;
+    min-height: 43px;
+    padding: 10px 12px !important;
+    border-radius: 10px !important;
+    font-family: inherit;
+    font-size: 12px !important;
+    font-weight: 600 !important;
+    cursor: pointer;
+    transition: background .18s ease,
+                transform .18s ease;
+}
+
+.rm-confirm-dialog .rm-confirm-cancel {
+    background: #252727 !important;
+    border: 1px solid #3b3d3d !important;
+    color: #e0e2df !important;
+}
+
+.rm-confirm-dialog .rm-confirm-delete {
+    background: #b83e43 !important;
+    border: 1px solid #c44b50 !important;
+    color: #fff !important;
+}
+
+.rm-confirm-dialog .rm-confirm-cancel:hover {
+    background: #333535 !important;
+}
+
+.rm-confirm-dialog .rm-confirm-delete:hover {
+    background: #ce4a50 !important;
+}
+
+.rm-confirm-dialog button:active {
+    transform: scale(.97);
+}
+
+.rm-confirm-dialog button:focus-visible {
+    outline: 2px solid #d3d7d1;
+    outline-offset: 3px;
+}
+
+@keyframes rmConfirmEnter {
+    from {
+        opacity: 0;
+        transform: translateY(12px) scale(.97);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+@keyframes rmBackdropEnter {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+@media (max-width: 480px) {
+    dialog.rm-confirm-dialog {
+        padding: 22px !important;
+        border-radius: 17px !important;
+    }
+
+    .rm-confirm-dialog h2 {
+        font-size: 19px !important;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    dialog.rm-confirm-dialog,
+    dialog.rm-confirm-dialog::backdrop,
+    .rm-confirm-dialog button {
+        animation: none !important;
+        transition: none !important;
+    }
+}

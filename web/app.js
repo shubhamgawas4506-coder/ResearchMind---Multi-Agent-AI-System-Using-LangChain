@@ -192,9 +192,7 @@ async function loadHistory() {
 
             if (researchRunning) return;
 
-            if (!confirm(
-                "Permanently delete this research?"
-            )) return;
+            if (!await window.confirmResearchDelete(item.topic)) return;
 
             remove.disabled = true;
 

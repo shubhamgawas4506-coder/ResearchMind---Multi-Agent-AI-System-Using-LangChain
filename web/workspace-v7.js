@@ -98,9 +98,7 @@
                     );
 
                     remove.onclick = async () => {
-                        if (!confirm(
-                            "Permanently delete this research report?"
-                        )) return;
+                        if (!await window.confirmResearchDelete(record.topic)) return;
 
                         remove.disabled = true;
 
