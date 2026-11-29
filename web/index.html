@@ -68,7 +68,11 @@
                 structured research reports with autonomous agents.
             </p>
 
-            <form id="researchForm">
+            <div id="questionBubble" hidden></div>
+
+    <div id="answerWorkspace"></div>
+
+    <form id="researchForm">
 
                 <textarea id="topic"
                     maxlength="2000"
@@ -90,10 +94,7 @@
 
                     <label>
                         Model provider
-                        <select id="provider">
-                            <option value="groq">Groq</option>
-                            <option value="ollama">Ollama</option>
-                        </select>
+                        <select id="provider" hidden style="display:none!important"><option value="groq" selected>Groq</option></select>
                     </label>
 
                 </div>
@@ -119,7 +120,7 @@
         </label>
 
         <p class="privacy-note">
-            Research evidence is saved in local history.
+            Research evidence is saved in your account history.
             Upload only documents you are permitted to process.
         </p>
 
@@ -128,12 +129,12 @@
     <div class="form-footer">
 
                     <label class="demo-label">
-                        <input type="checkbox" id="demo" checked>
-                        Developer demo (no API usage)
+                        <input type="checkbox" id="demo">
+                        Offline demo
                     </label>
 
                     <button id="submitButton" type="submit">
-                        Start research
+                        Research &#8593;
                     </button>
 
                 </div>
@@ -142,15 +143,15 @@
 
             <div id="message" role="status"></div>
 
-    <section id="liveProgress" class="panel" hidden>
-        <h3>Agent activity</h3>
+    <details id="liveProgress" class="panel" hidden>
+        <summary id="activityTitle">Research activity</summary>
         <div id="progressEvents" aria-live="polite"></div>
-    </section>
+    </details>
 
-    <section class="panel" id="analyticsPanel">
-        <h3>Research analytics</h3>
+    <details class="panel" id="analyticsPanel">
+        <summary>Research analytics</summary>
         <div id="analyticsSummary">Loading...</div>
-    </section>
+    </details>
 
             <section id="results" hidden>
 
@@ -191,25 +192,25 @@
 
                 <div id="reportNotice" class="notice"></div>
 
-                <article class="panel">
-                    <h3>Research report</h3>
+                <article class="panel answer-panel">
+                    <h3>ResearchMind</h3>
                     <div id="report"></div>
                 </article>
 
-                <article class="panel">
-                    <h3>Evidence sources</h3>
+                <details class="panel" id="evidencePanel">
+                    <summary>Evidence sources</summary>
                     <div id="sources"></div>
-                </article>
+                </details>
 
-                <article class="panel">
-                    <h3>AI review</h3>
+                <details class="panel">
+                    <summary>AI review</summary>
                     <div id="review"></div>
-                </article>
+                </details>
 
-                <article class="panel">
-                    <h3>Execution trace</h3>
+                <details class="panel">
+                    <summary>Execution trace</summary>
                     <div id="events"></div>
-                </article>
+                </details>
 
             </section>
 
@@ -219,5 +220,9 @@
 
 </div>
 
+<script src="/static/workspace-v6.js" defer></script>\n<script src="/static/workspace-v7.js" defer></script>
+<script src="/static/provider-fix.js" defer></script>
+<script src="/static/composer-reset.js" defer></script>
+<script src="/static/markdown-render.js" defer></script>
 </body>
 </html>

@@ -25,6 +25,18 @@ function render(data) {
 
     current = data;
 
+    $("questionBubble").textContent = data.topic || $("topic").value;
+    $("questionBubble").hidden = false;
+    document.body.classList.add("chat-active");
+
+    $("activityTitle").textContent = data.demo
+        ? "Offline demonstration completed"
+        : data.complete
+            ? "Research completed"
+            : "Research partially completed";
+
+    $("liveProgress").open = false;
+
     $("results").hidden = false;
 
     $("sourceCount").textContent =
@@ -53,6 +65,8 @@ function render(data) {
         );
 
     $("sources").replaceChildren();
+
+    $("evidencePanel").open = false;
 
     for (const source of data.sources || []) {
 
@@ -201,11 +215,29 @@ async function loadAnalytics() {
 
     const data = await request("/api/analytics");
 
-    $("analyticsSummary").textContent =
-        `Actual research: ${data.actual_runs} | ` +
-        `Completed: ${data.completed_runs} | ` +
-        `Demonstrations: ${data.demo_runs} | ` +
-        `Average heuristic quality: ${data.average_quality ?? "N/A"}`;
+    const summary = $("analyticsSummary");
+    summary.replaceChildren();
+
+    const metrics = [
+        ["Actual research", data.actual_runs],
+        ["Completed", data.completed_runs],
+        ["Demonstrations", data.demo_runs],
+        ["Heuristic quality", data.average_quality ?? "N/A"]
+    ];
+
+    for (const [label, value] of metrics) {
+        const card = document.createElement("article");
+        card.className = "analytics-metric";
+
+        const name = document.createElement("small");
+        name.textContent = label;
+
+        const number = document.createElement("strong");
+        number.textContent = value;
+
+        card.append(name, number);
+        summary.append(card);
+    }
 }
 
 function readPDF(file) {
@@ -346,6 +378,16 @@ $("researchForm").onsubmit = async event => {
 
     researchRunning = true;
 
+    $("questionBubble").textContent = $("topic").value.trim();
+    $("questionBubble").hidden = false;
+
+    document.body.classList.add("chat-active");
+
+    $("activityTitle").textContent = "Research in progress";
+    $("liveProgress").open = false;
+
+    $("submitButton").textContent = "Researching...";
+
     $("submitButton").disabled = true;
     $("newResearch").disabled = true;
     $("results").hidden = true;
@@ -400,6 +442,11 @@ $("researchForm").onsubmit = async event => {
         researchRunning = false;
 
         $("submitButton").disabled = false;
+        $("submitButton").textContent = "Research ?";
+
+        if ($("results").hidden) {
+            $("activityTitle").textContent = "Research interrupted";
+        }
         $("newResearch").disabled = false;
     }
 };
@@ -409,6 +456,10 @@ $("newResearch").onclick = () => {
     current = null;
 
     $("researchForm").reset();
+    $("demo").checked = !liveEnabled;
+    $("questionBubble").hidden = true;
+    $("questionBubble").textContent = "";
+    document.body.classList.remove("chat-active");
     $("results").hidden = true;
     $("documentText").hidden = true;
     $("documentOptions").hidden = true;
@@ -452,9 +503,7 @@ request("/api/health").then(data => {
 
     $("demo").disabled = !liveEnabled;
 
-    if (!liveEnabled) {
-        $("demo").checked = true;
-    }
+    $("demo").checked = !liveEnabled;
 
 }).catch(() => {
 
@@ -472,3 +521,70 @@ loadAnalytics().catch(() => {
     $("analyticsSummary").textContent =
         "Analytics unavailable";
 });
+
+
+// ResearchMind chat workspace enhancement
+
+const answerWorkspace = $("answerWorkspace");
+
+answerWorkspace.append(
+    $("liveProgress"),
+    $("results"),
+    $("analyticsPanel")
+);
+
+$("report").addEventListener("click", event => {
+    if (event.target.closest(".citation")) {
+        $("evidencePanel").open = true;
+    }
+});
+
+$("topic").addEventListener("keydown", event => {
+    if (event.key === "Enter" &&
+        !event.shiftKey &&
+        !event.isComposing &&
+        !$("submitButton").disabled) {
+
+        event.preventDefault();
+        $("researchForm").requestSubmit();
+    }
+});
+
+$("topic").setAttribute(
+    "placeholder",
+    "Ask anything you want to research..."
+);
+
+const sidebarToggle = document.createElement("button");
+sidebarToggle.type = "button";
+sidebarToggle.className = "sidebar-toggle";
+sidebarToggle.textContent = "?";
+sidebarToggle.setAttribute("aria-label", "Toggle research history");
+sidebarToggle.setAttribute("aria-expanded", "false");
+
+document.querySelector("header").prepend(sidebarToggle);
+
+sidebarToggle.addEventListener("click", () => {
+    const opened = document.body.classList.toggle("sidebar-open");
+    sidebarToggle.setAttribute("aria-expanded", String(opened));
+});
+
+const copyButton = document.createElement("button");
+copyButton.type = "button";
+copyButton.textContent = "Copy answer";
+
+copyButton.addEventListener("click", async () => {
+    if (!current) return;
+
+    try {
+        await navigator.clipboard.writeText(current.report || "");
+        copyButton.textContent = "Copied";
+        setTimeout(() => {
+            copyButton.textContent = "Copy answer";
+        }, 1500);
+    } catch {
+        $("message").textContent = "Unable to copy report.";
+    }
+});
+
+document.querySelector(".export-controls").append(copyButton);
