@@ -162,7 +162,71 @@ async function loadHistory() {
             }
         };
 
-        $("history").append(button);
+        
+        const row = document.createElement("div");
+        row.className = "rm-history-entry";
+
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.className = "rm-history-trash";
+        remove.title = "Delete research";
+        remove.setAttribute(
+            "aria-label",
+            "Delete " + item.topic
+        );
+
+        remove.innerHTML = `
+            <svg width="15" height="15"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linecap="round"
+                stroke-linejoin="round">
+                <path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 10v6M14 10v6"/>
+            </svg>
+        `;
+
+        remove.onclick = async event => {
+            event.stopPropagation();
+
+            if (researchRunning) return;
+
+            if (!confirm(
+                "Permanently delete this research?"
+            )) return;
+
+            remove.disabled = true;
+
+            try {
+                const response = await fetch(
+                    `/api/history/${encodeURIComponent(item.run_id)}`,
+                    { method: "DELETE" }
+                );
+
+                if (!response.ok) {
+                    throw new Error("Unable to delete research.");
+                }
+
+                if (current?.run_id === item.run_id) {
+                    $("newResearch").click();
+                }
+
+                row.remove();
+
+                await loadHistory();
+                await loadAnalytics();
+
+            } catch (error) {
+                $("message").textContent = error.message;
+            } finally {
+                remove.disabled = false;
+            }
+        };
+
+        row.append(button, remove);
+        $("history").append(row);
+
     }
 }
 
