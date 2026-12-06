@@ -1,6 +1,7 @@
 """Authenticated account security operations."""
 
 import asyncio
+from datetime import datetime, timezone
 
 from fastapi import HTTPException, Request
 from fastapi.responses import JSONResponse
@@ -146,4 +147,90 @@ def install_account_routes(app, store):
 
         return signed_out_response(
             "All sessions revoked."
+        )
+
+
+    def export_account_data(owner):
+        account = store.users.find_one(
+            {"id": owner},
+            {
+                "_id": 0,
+                "id": 1,
+                "username": 1,
+                "created_at": 1
+            }
+        )
+
+        if not account:
+            raise HTTPException(
+                404, "Account not found"
+            )
+
+        collection = store.users.database["research_runs"]
+
+        allowed_fields = {
+            "run_id": 1,
+            "topic": 1,
+            "mode": 1,
+            "status": 1,
+            "created_at": 1,
+            "payload.report": 1,
+            "payload.sources": 1,
+            "payload.complete": 1,
+            "payload.demo": 1,
+            "_id": 0
+        }
+
+        records = list(
+            collection.find(
+                {"owner": owner},
+                allowed_fields
+            ).sort("created_at", -1)
+        )
+
+        return {
+            "format_version": 1,
+            "application": "ResearchMind",
+            "exported_at": datetime.now(
+                timezone.utc
+            ).isoformat(),
+            "account": account,
+            "research_count": len(records),
+            "research": records
+        }
+
+    @app.post("/api/account/export")
+    async def export_account(
+        body: PasswordConfirmation,
+        request: Request
+    ):
+        user = await require_user(request)
+
+        row = await asyncio.to_thread(
+            store.users.find_one,
+            {"id": user["id"]}
+        )
+
+        if not row or not await asyncio.to_thread(
+            verify_password,
+            body.password,
+            row["password_hash"]
+        ):
+            raise HTTPException(
+                403, "Incorrect password"
+            )
+
+        data = await asyncio.to_thread(
+            export_account_data,
+            user["id"]
+        )
+
+        return JSONResponse(
+            content=data,
+            headers={
+                "Content-Disposition":
+                    'attachment; filename="researchmind-account-export.json"',
+                "Cache-Control": "no-store, private",
+                "X-Content-Type-Options": "nosniff"
+            }
         )
