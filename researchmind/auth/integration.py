@@ -375,3 +375,7 @@ def install_auth(
         response.delete_cookie("rm_csrf", path="/")
 
         return response
+
+    if public_deployment:
+        from researchmind.auth.account import install_account_routes
+        install_account_routes(app, store)

@@ -1,0 +1,149 @@
+"""Authenticated account security operations."""
+
+import asyncio
+
+from fastapi import HTTPException, Request
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field
+
+from researchmind.auth.passwords import (
+    hash_password,
+    verify_password
+)
+from researchmind.auth.mongo_limiter import MongoRateLimiter
+
+
+class PasswordChange(BaseModel):
+    current_password: str = Field(
+        min_length=1, max_length=128
+    )
+    new_password: str = Field(
+        min_length=12, max_length=128
+    )
+
+
+class PasswordConfirmation(BaseModel):
+    password: str = Field(
+        min_length=1, max_length=128
+    )
+
+
+def install_account_routes(app, store):
+    limiter = MongoRateLimiter(
+        store.users.database["rate_limits"],
+        namespace="account_security",
+        limit=5,
+        window=300
+    )
+
+    async def require_user(request):
+        user = getattr(request.state, "user", None)
+
+        if not user:
+            raise HTTPException(
+                401, "Authentication required"
+            )
+
+        if not await asyncio.to_thread(
+            limiter.allow, user["id"]
+        ):
+            raise HTTPException(
+                429, "Too many account security requests"
+            )
+
+        return user
+
+    def change_password(owner, current, new):
+        row = store.users.find_one({"id": owner})
+
+        if not row or not verify_password(
+            current, row["password_hash"]
+        ):
+            raise HTTPException(
+                403, "Incorrect current password"
+            )
+
+        if current == new:
+            raise HTTPException(
+                400, "Choose a different password"
+            )
+
+        try:
+            encoded = hash_password(new)
+        except ValueError:
+            raise HTTPException(
+                400, "Invalid new password"
+            ) from None
+
+        result = store.users.update_one(
+            {
+                "id": owner,
+                "password_hash": row["password_hash"]
+            },
+            {"$set": {"password_hash": encoded}}
+        )
+
+        if result.modified_count != 1:
+            raise HTTPException(
+                409, "Account changed. Please retry."
+            )
+
+        store.sessions.delete_many({"user_id": owner})
+
+    def revoke_sessions(owner, password):
+        row = store.users.find_one({"id": owner})
+
+        if not row or not verify_password(
+            password, row["password_hash"]
+        ):
+            raise HTTPException(
+                403, "Incorrect password"
+            )
+
+        store.sessions.delete_many({"user_id": owner})
+
+    def signed_out_response(message):
+        response = JSONResponse({
+            "success": True,
+            "authenticated": False,
+            "message": message
+        })
+
+        response.delete_cookie("rm_session", path="/")
+        response.delete_cookie("rm_csrf", path="/")
+        response.headers["Cache-Control"] = "no-store"
+
+        return response
+
+    @app.post("/api/account/password")
+    async def update_password(
+        body: PasswordChange, request: Request
+    ):
+        user = await require_user(request)
+
+        await asyncio.to_thread(
+            change_password,
+            user["id"],
+            body.current_password,
+            body.new_password
+        )
+
+        return signed_out_response(
+            "Password changed. Please sign in again."
+        )
+
+    @app.post("/api/account/sessions/revoke")
+    async def logout_everywhere(
+        body: PasswordConfirmation, request: Request
+    ):
+        user = await require_user(request)
+
+        await asyncio.to_thread(
+            revoke_sessions,
+            user["id"],
+            body.password
+        )
+
+        return signed_out_response(
+            "All sessions revoked."
+        )
