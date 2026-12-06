@@ -81,6 +81,84 @@ class MongoAuthStore:
 
         return user
 
+
+    def register_with_capacity(self, username, password, capacity):
+        from pymongo.errors import PyMongoError
+        from fastapi import HTTPException
+
+        username = username.strip().lower()
+
+        if not re.fullmatch(r"[a-z0-9_.-]{3,32}", username):
+            raise ValueError("Invalid username")
+
+        if capacity < 1:
+            raise ValueError("Invalid account capacity")
+
+        user = {
+            "id": str(uuid4()),
+            "username": username
+        }
+
+        document = {
+            **user,
+            "password_hash": hash_password(password),
+            "created_at": int(time.time())
+        }
+
+        db = self.users.database
+        guard = db["registration_control"]
+
+        try:
+            try:
+                guard.update_one(
+                    {"_id": "account_capacity"},
+                    {"$setOnInsert": {"version": 0}},
+                    upsert=True
+                )
+            except DuplicateKeyError:
+                pass
+
+            def transaction(session):
+                result = guard.update_one(
+                    {"_id": "account_capacity"},
+                    {"$inc": {"version": 1}},
+                    session=session
+                )
+
+                if result.matched_count != 1:
+                    raise HTTPException(
+                        503, "Registration temporarily unavailable"
+                    )
+
+                count = self.users.count_documents(
+                    {},
+                    limit=capacity,
+                    session=session
+                )
+
+                if count >= capacity:
+                    raise HTTPException(
+                        503, "Public beta account capacity reached"
+                    )
+
+                self.users.insert_one(
+                    dict(document),
+                    session=session
+                )
+
+                return user
+
+            with db.client.start_session() as session:
+                return session.with_transaction(transaction)
+
+        except DuplicateKeyError:
+            raise ValueError("Username unavailable") from None
+
+        except PyMongoError as exc:
+            raise HTTPException(
+                503, "Registration temporarily unavailable"
+            ) from exc
+
     def authenticate(self, username, password):
 
         row = self.users.find_one({

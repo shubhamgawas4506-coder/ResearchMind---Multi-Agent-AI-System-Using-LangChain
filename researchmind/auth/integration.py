@@ -290,11 +290,21 @@ def install_auth(
 
         try:
 
-            user = await asyncio.to_thread(
-                store.register,
-                body.username,
-                body.password
-            )
+            if public_deployment and os.getenv(
+                "RESEARCH_ATOMIC_REGISTRATION", "0"
+            ) == "1":
+                user = await asyncio.to_thread(
+                    store.register_with_capacity,
+                    body.username,
+                    body.password,
+                    account_capacity
+                )
+            else:
+                user = await asyncio.to_thread(
+                    store.register,
+                    body.username,
+                    body.password
+                )
 
         except ValueError as exc:
 
