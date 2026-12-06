@@ -41,22 +41,39 @@ def install_auth(
 
     store = store if store is not None else AuthStore(db_path)
 
-    login_limit = RateLimiter(
+    def build_limiter(namespace, limit, window):
+        if public_deployment:
+            from researchmind.auth.mongo_limiter import MongoRateLimiter
+
+            return MongoRateLimiter(
+                store.users.database["rate_limits"],
+                namespace=namespace,
+                limit=limit,
+                window=window
+            )
+
+        return RateLimiter(limit=limit, window=window)
+
+    login_limit = build_limiter(
+        namespace="login_limit",
         limit=10,
         window=60
     )
 
-    global_auth_limit = RateLimiter(
+    global_auth_limit = build_limiter(
+        namespace="global_auth_limit",
         limit=30,
         window=60
     )
 
-    account_auth_limit = RateLimiter(
+    account_auth_limit = build_limiter(
+        namespace="account_auth_limit",
         limit=10,
         window=60
     )
 
-    research_limit = RateLimiter(
+    research_limit = build_limiter(
+        namespace="research_limit",
         limit=5,
         window=60
     )
@@ -125,7 +142,7 @@ def install_auth(
 
             research_limit.cleanup()
 
-            if not research_limit.allow(user["id"]):
+            if not await asyncio.to_thread(research_limit.allow, user["id"]):
 
                 return JSONResponse(
                     {"detail": "Research rate limit exceeded"},
@@ -217,7 +234,7 @@ def install_auth(
                 403, "Public registration is disabled"
             )
 
-        check_login_limit(request, body.username)
+        await asyncio.to_thread(check_login_limit, request, body.username)
 
         try:
 
@@ -249,7 +266,7 @@ def install_auth(
     @app.post("/api/auth/login")
     async def login(body: Credentials, request: Request):
 
-        check_login_limit(request, body.username)
+        await asyncio.to_thread(check_login_limit, request, body.username)
 
         user = await asyncio.to_thread(
             store.authenticate,
