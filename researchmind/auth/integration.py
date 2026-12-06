@@ -78,6 +78,56 @@ def install_auth(
         window=60
     )
 
+    registration_daily_limit = None
+    account_capacity = None
+
+    if public_deployment:
+        daily = int(os.getenv(
+            "RESEARCH_REGISTRATION_DAILY_LIMIT", "20"
+        ))
+
+        account_capacity = int(os.getenv(
+            "RESEARCH_ACCOUNT_CAPACITY", "100"
+        ))
+
+        if min(daily, account_capacity) < 1:
+            raise RuntimeError("Invalid registration limits")
+
+        registration_daily_limit = build_limiter(
+            namespace="registration_daily",
+            limit=daily,
+            window=86400
+        )
+
+    def check_registration_capacity():
+        if registration_daily_limit is None:
+            return
+
+        try:
+            count = store.users.count_documents(
+                {}, limit=account_capacity
+            )
+
+            permitted = (
+                count < account_capacity
+                and registration_daily_limit.allow("global")
+            )
+
+        except Exception as exc:
+            raise HTTPException(
+                503, "Registration temporarily unavailable"
+            ) from exc
+
+        if count >= account_capacity:
+            raise HTTPException(
+                503, "Public beta account capacity reached"
+            )
+
+        if not permitted:
+            raise HTTPException(
+                429, "Daily registration limit reached"
+            )
+
     secure_cookie = (
         os.getenv("RESEARCH_SECURE_COOKIES") == "1"
     )
@@ -235,6 +285,8 @@ def install_auth(
             )
 
         await asyncio.to_thread(check_login_limit, request, body.username)
+
+        await asyncio.to_thread(check_registration_capacity)
 
         try:
 
