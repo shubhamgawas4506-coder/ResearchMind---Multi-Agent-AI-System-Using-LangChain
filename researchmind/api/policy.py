@@ -11,6 +11,10 @@ class PublicPolicy:
             os.getenv("RESEARCH_PUBLIC_REGISTRATION") == "1"
         )
 
+        self.live_public = (
+            os.getenv("RESEARCH_LIVE_PUBLIC", "0") == "1"
+        )
+
         self.live_users = {
             name.strip().lower()
             for name in os.getenv(
@@ -46,7 +50,12 @@ class PublicPolicy:
     def live_allowed(self, username):
 
         return bool(
-            username and username.lower() in self.live_users
+            username
+            and username.strip()
+            and (
+                self.live_public
+                or username.lower() in self.live_users
+            )
         )
 
     def report_fits(self, payload):

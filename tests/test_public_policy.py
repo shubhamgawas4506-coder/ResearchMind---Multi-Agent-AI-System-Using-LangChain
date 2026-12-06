@@ -18,6 +18,7 @@ def test_registration_enabled(monkeypatch):
 
 
 def test_live_default_denied(monkeypatch):
+    monkeypatch.setenv("RESEARCH_LIVE_PUBLIC", "0")
 
     monkeypatch.setenv("RESEARCH_LIVE_USERS", "")
 
@@ -25,6 +26,7 @@ def test_live_default_denied(monkeypatch):
 
 
 def test_live_allowlist(monkeypatch):
+    monkeypatch.setenv("RESEARCH_LIVE_PUBLIC", "0")
 
     monkeypatch.setenv(
         "RESEARCH_LIVE_USERS", "alice, Bob"
@@ -61,3 +63,33 @@ def test_invalid_policy(monkeypatch, key):
 
     with pytest.raises(RuntimeError):
         PublicPolicy()
+
+
+def test_public_live_access_enabled(monkeypatch):
+    monkeypatch.setenv("RESEARCH_LIVE_PUBLIC", "1")
+    monkeypatch.setenv("RESEARCH_LIVE_USERS", "")
+
+    policy = PublicPolicy()
+
+    assert policy.live_allowed("alice")
+    assert policy.live_allowed("bob")
+
+
+def test_public_live_access_requires_username(monkeypatch):
+    monkeypatch.setenv("RESEARCH_LIVE_PUBLIC", "1")
+
+    policy = PublicPolicy()
+
+    assert not policy.live_allowed(None)
+    assert not policy.live_allowed("")
+    assert not policy.live_allowed("   ")
+
+
+def test_public_live_access_disabled(monkeypatch):
+    monkeypatch.setenv("RESEARCH_LIVE_PUBLIC", "0")
+    monkeypatch.setenv("RESEARCH_LIVE_USERS", "admin")
+
+    policy = PublicPolicy()
+
+    assert policy.live_allowed("admin")
+    assert not policy.live_allowed("new-user")
