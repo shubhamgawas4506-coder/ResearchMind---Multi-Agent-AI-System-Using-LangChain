@@ -281,8 +281,15 @@ def create_app(db_path=None, auth_required=True):
             if active_quota is not None:
 
                 try:
+                    reserve = active_quota.reserve
+
+                    if deployment.public and os.getenv(
+                        "RESEARCH_ACCOUNT_DELETION_ENABLED", "0"
+                    ) == "1":
+                        reserve = active_quota.reserve_existing_account
+
                     permitted = await asyncio.to_thread(
-                        active_quota.reserve, current_owner.get()
+                        reserve, current_owner.get()
                     )
                 except Exception:
                     raise HTTPException(

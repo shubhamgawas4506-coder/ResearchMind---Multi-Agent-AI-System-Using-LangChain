@@ -308,10 +308,15 @@ def install_auth(
             request.cookies.get("rm_session")
         )
 
-        session = await asyncio.to_thread(
-            store.create_session,
-            user["id"]
-        )
+        try:
+            session = await asyncio.to_thread(
+                store.create_session,
+                user["id"]
+            )
+        except ValueError as exc:
+            raise HTTPException(
+                401, "Account no longer exists"
+            ) from exc
 
         return session_response(user, session)
 
@@ -338,10 +343,15 @@ def install_auth(
             request.cookies.get("rm_session")
         )
 
-        session = await asyncio.to_thread(
-            store.create_session,
-            user["id"]
-        )
+        try:
+            session = await asyncio.to_thread(
+                store.create_session,
+                user["id"]
+            )
+        except ValueError as exc:
+            raise HTTPException(
+                401, "Account no longer exists"
+            ) from exc
 
         return session_response(user, session)
 

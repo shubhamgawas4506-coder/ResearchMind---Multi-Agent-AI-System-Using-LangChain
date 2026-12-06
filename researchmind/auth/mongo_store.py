@@ -109,6 +109,11 @@ class MongoAuthStore:
 
         expires = int(time.time()) + self.SESSION_TTL
 
+        if not self.users.find_one(
+            {"id": user_id}, {"_id": 1}
+        ):
+            raise ValueError("Account no longer exists")
+
         self.sessions.insert_one({
             "token_hash": self.digest(token),
             "user_id": user_id,
@@ -117,6 +122,16 @@ class MongoAuthStore:
                 expires, timezone.utc
             )
         })
+
+        if not self.users.find_one(
+            {"id": user_id}, {"_id": 1}
+        ):
+            self.sessions.delete_one({
+                "token_hash": self.digest(token),
+                "user_id": user_id
+            })
+
+            raise ValueError("Account no longer exists")
 
         return {
             "token": token,

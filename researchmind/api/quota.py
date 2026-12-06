@@ -72,3 +72,66 @@ class DailyQuota:
         )
 
         return result is not None
+
+    def reserve_existing_account(self, owner):
+        if not owner or owner == "local":
+            return False
+
+        db = self.collection.database
+
+        now = datetime.now(timezone.utc)
+        day = now.strftime("%Y-%m-%d")
+
+        expires = (
+            now.replace(
+                hour=0, minute=0,
+                second=0, microsecond=0
+            ) + timedelta(days=2)
+        )
+
+        field = "users.user:" + owner
+
+        try:
+            self.collection.update_one(
+                {"_id": day},
+                {"$setOnInsert": {
+                    "total": 0,
+                    "users": {},
+                    "expires_at": expires
+                }},
+                upsert=True
+            )
+        except DuplicateKeyError:
+            pass
+
+        def transaction(session):
+            account = db["users"].update_one(
+                {"id": owner},
+                {"$inc": {"quota_write_version": 1}},
+                session=session
+            )
+
+            if account.matched_count != 1:
+                return False
+
+            result = self.collection.find_one_and_update(
+                {
+                    "_id": day,
+                    "total": {"$lt": self.global_limit},
+                    "$or": [
+                        {field: {"$exists": False}},
+                        {field: {"$lt": self.user_limit}}
+                    ]
+                },
+                {"$inc": {
+                    "total": 1,
+                    field: 1
+                }},
+                return_document=ReturnDocument.AFTER,
+                session=session
+            )
+
+            return result is not None
+
+        with db.client.start_session() as session:
+            return session.with_transaction(transaction)
