@@ -1,6 +1,7 @@
 """Authenticated account security operations."""
 
 import asyncio
+import os
 from datetime import datetime, timezone
 
 from fastapi import HTTPException, Request
@@ -27,6 +28,11 @@ class PasswordConfirmation(BaseModel):
     password: str = Field(
         min_length=1, max_length=128
     )
+
+
+class AccountDeletion(BaseModel):
+    password: str = Field(min_length=1, max_length=128)
+    confirmation: str = Field(min_length=1, max_length=32)
 
 
 def install_account_routes(app, store):
@@ -233,4 +239,37 @@ def install_account_routes(app, store):
                 "Cache-Control": "no-store, private",
                 "X-Content-Type-Options": "nosniff"
             }
+        )
+
+
+    @app.post("/api/account/delete")
+    async def permanently_delete_account(
+        body: AccountDeletion,
+        request: Request
+    ):
+        if os.getenv(
+            "RESEARCH_ACCOUNT_DELETION_ENABLED", "0"
+        ) != "1":
+            raise HTTPException(
+                403, "Account deletion is not enabled"
+            )
+
+        user = await require_user(request)
+
+        if body.confirmation != "DELETE":
+            raise HTTPException(
+                400, "Explicit DELETE confirmation required"
+            )
+
+        from researchmind.auth.deletion import delete_account
+
+        await asyncio.to_thread(
+            delete_account,
+            store,
+            user["id"],
+            body.password
+        )
+
+        return signed_out_response(
+            "Account permanently deleted."
         )

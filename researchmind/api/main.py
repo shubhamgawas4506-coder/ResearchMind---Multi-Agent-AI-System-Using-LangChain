@@ -334,9 +334,25 @@ def create_app(db_path=None, auth_required=True):
                         413, "Generated report exceeds storage limit"
                     )
 
-                await asyncio.to_thread(
-                    memory.save, result, owner=current_owner.get()
-                )
+                if deployment.public and os.getenv(
+                    "RESEARCH_ACCOUNT_DELETION_ENABLED", "0"
+                ) == "1":
+                    from researchmind.auth.deletion import (
+                        save_owned_research
+                    )
+
+                    await asyncio.to_thread(
+                        save_owned_research,
+                        memory,
+                        result,
+                        current_owner.get()
+                    )
+                else:
+                    await asyncio.to_thread(
+                        memory.save,
+                        result,
+                        owner=current_owner.get()
+                    )
 
                 return result
 
