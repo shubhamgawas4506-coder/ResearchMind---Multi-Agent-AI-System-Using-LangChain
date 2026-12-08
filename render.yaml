@@ -29,6 +29,16 @@ services:
         value: "0"
       - key: RESEARCH_OPENROUTER_RESEARCH_FALLBACK
         value: "0"
+      - key: RESEARCH_GEMINI_ENABLED
+        value: "0"
+      - key: RESEARCH_GEMINI_FREE_CONFIRMED
+        value: "0"
+      - key: RESEARCH_GEMINI_DATA_POLICY_CONFIRMED
+        value: "0"
+      - key: RESEARCH_GEMINI_RESEARCH_FALLBACK
+        value: "0"
+      - key: RESEARCH_GEMINI_DAILY_CALLS
+        value: "10"
       - key: RESEARCH_BYOK_ENABLED
         value: "0"
       - key: RESEARCH_GLOBAL_DAILY_LIMIT

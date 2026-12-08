@@ -11,6 +11,7 @@ from researchmind.providers.response import InvalidModelResponse
 
 GROQ_FREE_MODEL = "openai/gpt-oss-20b"
 WINDOWS = {
+    "gemini": ("day", "RESEARCH_GEMINI_DAILY_CALLS", 10, 50),
     "groq": ("day", "RESEARCH_GROQ_DAILY_CALLS", 100, 1000),
     "openrouter": ("day", "RESEARCH_OPENROUTER_DAILY_CALLS", 40, 50),
     "tavily": ("month", "RESEARCH_TAVILY_MONTHLY_CREDITS", 800, 1000)

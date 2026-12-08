@@ -4,6 +4,7 @@ import os
 from researchmind.gateway.router import ModelGateway
 from researchmind.providers.groq_provider import GroqProvider
 from researchmind.providers.openrouter import OpenRouterProvider
+from researchmind.providers.gemini import create_gemini_provider
 from researchmind.providers.ollama_provider import OllamaProvider
 from researchmind.providers.search_provider import SearchProvider
 from researchmind.providers.academic import (
@@ -82,6 +83,16 @@ def create_workflow(options):
             providers["crossref"] = CrossrefProvider()
 
     model_providers = {options.provider: model}
+
+    if (
+        not demo
+        and options.provider == "groq"
+        and options.mode != "document"
+        and os.getenv("RESEARCH_GEMINI_RESEARCH_FALLBACK") == "1"
+    ):
+        gemini = create_gemini_provider(admission)
+        if gemini is not None:
+            model_providers["gemini"] = gemini
 
     if (
         not demo

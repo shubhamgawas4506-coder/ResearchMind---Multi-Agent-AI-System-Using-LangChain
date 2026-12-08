@@ -37,7 +37,7 @@ NEW_TITLE = "New conversation"
 MAX_MESSAGES = 40
 MAX_CONTEXT_CHARS = 8_000
 MAX_ANSWER_CHARS = 8_000
-Model = Literal["auto", "groq", "openrouter", "ollama", "openrouter-personal"]
+Model = Literal["auto", "groq", "gemini", "openrouter", "ollama", "openrouter-personal"]
 
 
 class UpdateConversation(BaseModel):
@@ -313,8 +313,8 @@ def install_chat(app, auth, deployment, policy, admission, web_root):
         shared = available - {"openrouter-personal"}
         if (model == "auto" and not shared) or (model != "auto" and model not in available):
             raise HTTPException(503, "No selected model is available")
-        if not consent and (model in {"groq", "openrouter", "openrouter-personal"} or (
-            model == "auto" and shared.intersection({"groq", "openrouter"})
+        if not consent and (model in {"groq", "gemini", "openrouter", "openrouter-personal"} or (
+            model == "auto" and shared.intersection({"groq", "gemini", "openrouter"})
         )):
             raise HTTPException(400, "Confirm external model processing before sending")
 

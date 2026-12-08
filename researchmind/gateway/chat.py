@@ -10,6 +10,7 @@ from researchmind.gateway.router import GatewayUnavailable
 from researchmind.providers.groq_provider import GroqProvider, retry_delay
 from researchmind.providers.ollama_provider import OllamaProvider
 from researchmind.providers.openrouter import OpenRouterProvider
+from researchmind.providers.gemini import create_gemini_provider
 from researchmind.providers.response import InvalidModelResponse
 
 
@@ -69,6 +70,10 @@ def create_chat_gateway(public, admission):
         and (not public or os.getenv("GROQ_MODEL", GROQ_FREE_MODEL) == GROQ_FREE_MODEL)
     ):
         providers["groq"] = GroqProvider(admission=admission)
+
+    gemini = create_gemini_provider(admission)
+    if free_keys and gemini is not None:
+        providers["gemini"] = gemini
 
     key = os.getenv("OPENROUTER_API_KEY")
     if free_keys and key and os.getenv("RESEARCH_OPENROUTER_ENABLED") == "1":
