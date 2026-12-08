@@ -106,3 +106,35 @@ def test_missing_model_rejected(monkeypatch):
     assert not asyncio.run(
         personal.validate_personal_key("groq", TOKEN)
     )
+
+
+
+@pytest.mark.parametrize("provider,payload", [
+    ("groq", None),
+    ("groq", []),
+    ("groq", {"data": None}),
+    ("groq", {"data": "invalid"}),
+    ("gemini", None),
+    ("gemini", []),
+    ("gemini", {"supportedGenerationMethods": None}),
+    ("gemini", {"supportedGenerationMethods": "generateContent"})
+])
+def test_malformed_metadata_rejected(monkeypatch, provider, payload):
+    original = httpx.AsyncClient
+
+    def client(**kwargs):
+        return original(
+            transport=httpx.MockTransport(
+                lambda request: httpx.Response(
+                    200, json=payload
+                )
+            ),
+            **kwargs
+        )
+
+    monkeypatch.setattr(personal.httpx, "AsyncClient", client)
+
+    with pytest.raises(ValueError):
+        asyncio.run(
+            personal.validate_personal_key(provider, TOKEN)
+        )

@@ -110,6 +110,11 @@
         find("consentText").textContent = notice;
         find("consentField").hidden = !external;
         find("externalConsent").required = external;
+
+        const billable = ["groq-personal", "gemini-personal"].includes(selected);
+        find("billingConsentField").hidden = !billable;
+        find("billingConsent").required = billable;
+        find("billingConsent").checked = false;
     }
 
     async function loadModels(preferred = model.value) {
@@ -298,7 +303,11 @@
             const target = renderMessage({role: "assistant", content: ""}, 0, 0, false);
 
             const url = temporary ? api + "/temporary" : conversationUrl() + "/generate";
-            const shared = {model: model.value, consent: find("externalConsent").checked};
+            const shared = {
+                model: model.value,
+                consent: find("externalConsent").checked,
+                billing_consent: find("billingConsent").checked
+            };
             const data = temporary ? {message, history: previous, ...shared} : {
                 revision: current.revision, action, message, index: editIndex, ...shared
             };
@@ -537,7 +546,10 @@
         try {
             const connection = await readJson(path, {
                 method: "PUT",
-                data: {key: token}
+                data: {
+                    key: token,
+                    validation_consent: find("keyConsent").checked
+                }
             });
 
             showKey(connection);

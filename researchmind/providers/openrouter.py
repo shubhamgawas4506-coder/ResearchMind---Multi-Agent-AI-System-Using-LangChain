@@ -25,7 +25,12 @@ class OpenRouterProvider:
             if response.status_code in {401, 403}:
                 return False
             response.raise_for_status()
-            return isinstance(response.json().get("data"), dict)
+            data = response.json()
+
+            if not isinstance(data, dict):
+                raise ValueError("Invalid OpenRouter metadata")
+
+            return isinstance(data.get("data"), dict)
 
     async def generate(self, system, prompt):
         from contextlib import aclosing

@@ -131,9 +131,14 @@ def create_vault(auth, use_mongo, provider="openrouter"):
         return None
     key = os.getenv("RESEARCH_BYOK_ENCRYPTION_KEY", "")
     provider = check_provider(provider)
-    storage = (
+    storage = create_credential_storage(auth, use_mongo, provider)
+    return CredentialVault(storage, key, provider)
+
+
+def create_credential_storage(auth, use_mongo, provider):
+    provider = check_provider(provider)
+    return (
         MongoCredentials(auth, provider)
         if use_mongo
         else SQLiteCredentials(auth, provider)
     )
-    return CredentialVault(storage, key, provider)

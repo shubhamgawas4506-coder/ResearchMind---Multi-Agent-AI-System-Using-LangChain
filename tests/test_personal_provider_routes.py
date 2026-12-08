@@ -83,7 +83,7 @@ def test_personal_provider_lifecycle(workspace, provider):
 
     assert first.get(path).json() == {"masked": None}
 
-    saved = first.put(path, json={"key": TOKEN})
+    saved = first.put(path, json={"key": TOKEN, "validation_consent": True})
     assert saved.status_code == 200
     assert saved.json()["masked"].endswith("1234")
     assert TOKEN not in saved.text
@@ -92,7 +92,7 @@ def test_personal_provider_lifecycle(workspace, provider):
     assert second.get(path).json() == {"masked": None}
 
     assert first.put(path, json={
-        "key": TOKEN + "invalid"
+        "key": TOKEN + "invalid", "validation_consent": True
     }).status_code == 400
 
     assert first.get(path).json() == saved.json()
@@ -110,7 +110,7 @@ def test_personal_provider_lifecycle(workspace, provider):
     payload = {
         "message": "Hello",
         "model": model,
-        "consent": True
+        "consent": True, "billing_consent": True
     }
 
     assert second.post(
@@ -157,11 +157,11 @@ def test_personal_only_never_enables_auto(workspace):
     app.state.chat_gateway.providers.clear()
 
     assert first.put(
-        "/api/chat/keys/groq", json={"key": TOKEN}
+        "/api/chat/keys/groq", json={"key": TOKEN, "validation_consent": True}
     ).status_code == 200
 
     response = first.post("/api/chat/temporary", json={
-        "message": "Hello", "model": "auto", "consent": True
+        "message": "Hello", "model": "auto", "consent": True, "billing_consent": True
     })
 
     assert response.status_code == 503
@@ -183,7 +183,7 @@ def test_invalid_key_not_echoed(workspace):
     secret = "synthetic-secret-" * 30
 
     response = first.put(
-        "/api/chat/keys/groq", json={"key": secret}
+        "/api/chat/keys/groq", json={"key": secret, "validation_consent": True}
     )
 
     assert response.status_code == 422
@@ -196,7 +196,7 @@ def test_provider_removal_is_independent(workspace):
     for provider in ("groq", "gemini"):
         assert first.put(
             "/api/chat/keys/" + provider,
-            json={"key": TOKEN}
+            json={"key": TOKEN, "validation_consent": True}
         ).status_code == 200
 
     assert first.delete("/api/chat/keys/groq").status_code == 200
@@ -206,3 +206,80 @@ def test_provider_removal_is_independent(workspace):
     }
 
     assert first.get("/api/chat/keys/gemini").json()["masked"]
+
+
+
+@pytest.mark.parametrize("provider", ["groq", "gemini"])
+def test_validation_requires_explicit_consent(workspace, provider):
+    first, _, _, _, _ = workspace
+    path = "/api/chat/keys/" + provider
+
+    response = first.put(path, json={"key": TOKEN})
+
+    assert response.status_code == 400
+    assert first.get(path).json() == {"masked": None}
+
+    response = first.put(path, json={
+        "key": TOKEN,
+        "validation_consent": "true"
+    })
+
+    assert response.status_code == 422
+
+
+@pytest.mark.parametrize("provider", ["groq", "gemini"])
+def test_personal_generation_requires_billing_consent(workspace, provider):
+    first, _, calls, _, _ = workspace
+
+    assert first.put("/api/chat/keys/" + provider, json={
+        "key": TOKEN,
+        "validation_consent": True
+    }).status_code == 200
+
+    payload = {
+        "message": "Hello",
+        "model": provider + "-personal",
+        "consent": True
+    }
+
+    assert first.post(
+        "/api/chat/temporary", json=payload
+    ).status_code == 400
+
+    assert first.post(
+        "/api/chat/temporary",
+        json={**payload, "billing_consent": "true"}
+    ).status_code == 422
+
+    assert not calls
+
+
+@pytest.mark.parametrize("provider", ["groq", "gemini"])
+def test_disabled_provider_credentials_can_be_removed(
+    workspace, provider, monkeypatch
+):
+    first, _, _, database, _ = workspace
+
+    path = "/api/chat/keys/" + provider
+
+    assert first.put(path, json={
+        "key": TOKEN,
+        "validation_consent": True
+    }).status_code == 200
+
+    monkeypatch.setenv(
+        "RESEARCH_BYOK_" + provider.upper() + "_ENABLED", "0"
+    )
+    monkeypatch.setenv("RESEARCH_BYOK_ENABLED", "0")
+
+    disabled_app = create_app(database)
+
+    with TestClient(
+        disabled_app, base_url="http://localhost"
+    ) as client:
+        client.cookies.update(first.cookies)
+        client.headers["X-CSRF-Token"] = first.cookies["rm_csrf"]
+
+        assert client.delete(path).status_code == 200
+
+    assert first.get(path).json() == {"masked": None}

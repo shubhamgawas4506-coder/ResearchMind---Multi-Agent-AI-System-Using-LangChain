@@ -12,14 +12,18 @@ from uuid import UUID
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictBool
 from pymongo.errors import PyMongoError
 
 from researchmind.api.quota import DailyQuota
 from researchmind.auth.mongo_store import MongoAuthStore
 from researchmind.auth.limiter import RateLimiter
 from researchmind.auth.mongo_limiter import MongoRateLimiter
-from researchmind.chat.credentials import CredentialError, create_vault
+from researchmind.chat.credentials import (
+    CredentialError,
+    create_vault,
+    create_credential_storage
+)
 from researchmind.chat.memory import MongoPersonalMemory, SQLitePersonalMemory, select_notes
 from researchmind.chat.storage import (
     MAX_TRANSCRIPT_BYTES, CapacityReached, MongoConversations, SQLiteConversations, new_conversation
@@ -65,7 +69,8 @@ class Generate(BaseModel):
     message: str = Field(default="", max_length=4000)
     index: int | None = Field(default=None, ge=0, lt=MAX_MESSAGES)
     model: Model = "auto"
-    consent: bool = False
+    consent: StrictBool = False
+    billing_consent: StrictBool = False
 
 
 class TemporaryMessage(BaseModel):
@@ -77,7 +82,8 @@ class TemporaryGenerate(BaseModel):
     message: str = Field(min_length=1, max_length=4000)
     history: list[TemporaryMessage] = Field(default_factory=list, max_length=MAX_MESSAGES)
     model: Model = "auto"
-    consent: bool = False
+    consent: StrictBool = False
+    billing_consent: StrictBool = False
 
 
 class MemoryUpdate(BaseModel):
@@ -87,6 +93,7 @@ class MemoryUpdate(BaseModel):
 
 
 class OpenRouterKey(BaseModel):
+    validation_consent: StrictBool = False
     key: str = Field(min_length=16, max_length=256, pattern=r"^[!-~]+$", repr=False)
 
 
@@ -245,6 +252,10 @@ def install_chat(app, auth, deployment, policy, admission, web_root):
         owner = user["id"]
         if not byok_available(user):
             raise HTTPException(503, "Personal keys are unavailable")
+        if not body.validation_consent:
+            raise HTTPException(
+                400, "Confirm provider key validation before connecting"
+            )
         if not await asyncio.to_thread(validation_limit.allow, owner):
             raise HTTPException(429, "Key validation limit reached")
         try:
@@ -259,9 +270,8 @@ def install_chat(app, auth, deployment, policy, admission, web_root):
 
     @router.delete("/api/chat/keys/openrouter")
     def remove_key(user: dict = Depends(current_user)):
-        if not vault:
-            raise HTTPException(503, "Personal keys are unavailable")
-        vault.delete(user["id"])
+        storage = create_credential_storage(auth, use_mongo, "openrouter")
+        storage.delete(user["id"])
         return {"masked": None}
 
     def get_personal_vault(provider, user, require_live=True):
@@ -291,6 +301,10 @@ def install_chat(app, auth, deployment, policy, admission, web_root):
         owner = user["id"]
         selected = get_personal_vault(provider, user)
 
+        if not body.validation_consent:
+            raise HTTPException(
+                400, "Confirm provider key validation before connecting"
+            )
         if not await asyncio.to_thread(validation_limit.allow, owner):
             raise HTTPException(429, "Key validation limit reached")
 
@@ -316,10 +330,8 @@ def install_chat(app, auth, deployment, policy, admission, web_root):
         provider: Literal["groq", "gemini"],
         user: dict = Depends(current_user)
     ):
-        selected = get_personal_vault(
-            provider, user, require_live=False
-        )
-        selected.delete(user["id"])
+        storage = create_credential_storage(auth, use_mongo, provider)
+        storage.delete(user["id"])
         return {"masked": None}
 
     @router.get("/api/chat/memory")
@@ -415,6 +427,12 @@ def install_chat(app, auth, deployment, policy, admission, web_root):
 
     def stream_response(user, body, messages, conversation=None):
         ensure_model(user, body.model, body.consent)
+
+        if body.model in {"groq-personal", "gemini-personal"}:
+            if not body.billing_consent:
+                raise HTTPException(
+                    400, "Confirm personal provider billing responsibility"
+                )
         owner = user["id"]
         key = conversation["id"] if conversation else None
         selected_gateway = gateway

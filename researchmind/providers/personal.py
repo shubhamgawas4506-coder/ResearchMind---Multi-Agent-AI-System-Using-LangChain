@@ -53,16 +53,27 @@ async def validate_personal_key(provider, key):
         response.raise_for_status()
         data = response.json()
 
+    if not isinstance(data, dict):
+        raise ValueError("Invalid provider metadata")
+
     if provider == "groq":
+        models = data.get("data")
+
+        if not isinstance(models, list):
+            raise ValueError("Invalid provider model list")
+
         return any(
             item.get("id") == PERSONAL_MODELS["groq"]
-            for item in data.get("data", [])
+            for item in models
             if isinstance(item, dict)
         )
 
+    methods = data.get("supportedGenerationMethods")
+
+    if not isinstance(methods, list):
+        raise ValueError("Invalid provider generation methods")
+
     return (
         data.get("name") == "models/" + PERSONAL_MODELS["gemini"]
-        and "generateContent" in data.get(
-            "supportedGenerationMethods", []
-        )
+        and "generateContent" in methods
     )

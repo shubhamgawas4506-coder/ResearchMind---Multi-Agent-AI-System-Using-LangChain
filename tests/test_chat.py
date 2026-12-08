@@ -182,11 +182,11 @@ def test_personal_openrouter_key_is_encrypted_explicit_and_owner_scoped(tmp_path
     path = "/api/chat/keys/openrouter"
 
     with register(app, "alice") as first, register(app, "bobby") as second:
-        result = first.put(path, json={"key": key})
+        result = first.put(path, json={"key": key, "validation_consent": True})
         assert result.json() == {"masked": "••••abcd"}
         assert key.encode() not in database.read_bytes()
         assert second.get(path).json() == {"masked": None}
-        assert first.put(path, json={"key": key + "x"}).status_code == 400
+        assert first.put(path, json={"key": key + "x", "validation_consent": True}).status_code == 400
         assert first.get(path).json() == {"masked": "••••abcd"}
         payload = {"message": "Hello", "model": "openrouter-personal", "consent": True}
         assert second.post("/api/chat/temporary", json=payload).status_code == 503
