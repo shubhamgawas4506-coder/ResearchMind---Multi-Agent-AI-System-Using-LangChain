@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>ResearchMind | Administration</title>
+    <link rel="icon" href="/static/favicon.svg">
+    <link rel="stylesheet" href="/static/style.css">
+    <link rel="stylesheet" href="/static/admin.css">
+    <script src="/static/session.js" defer></script>
+    <script src="/static/admin.js" defer></script>
+</head>
+<body class="admin-page">
+    <header class="admin-header">
+        <a href="/">ResearchMind workspace</a>
+        <div><span id="accountName"></span> <button id="logoutButton" type="button">Sign out</button></div>
+    </header>
+    <main class="admin-main">
+        <h1>Administration</h1>
+        <p id="overviewStatus" role="status">Loading workspace usage…</p>
+        <dl id="overviewMetrics" class="admin-metrics" hidden>
+            <div><dt>Accounts</dt><dd id="accounts"></dd></div>
+            <div><dt>Accounts with sessions</dt><dd id="accounts_with_sessions"></dd></div>
+            <div><dt>Active invitations</dt><dd id="active_invites"></dd></div>
+            <div><dt>Demo research attempts</dt><dd id="demo_runs_today"></dd></div>
+            <div><dt>Live research attempts</dt><dd id="live_runs_today"></dd></div>
+        </dl>
+        <section id="providerStats" hidden>
+            <h2>Shared provider usage</h2>
+            <ul id="providerMetrics"></ul>
+        </section>
+        <section class="admin-invite">
+            <h2>Registration</h2>
+            <p id="registrationStatus" role="status"></p>
+            <button id="issueInvite" type="button" hidden>Create invitation</button>
+            <div id="inviteResult" hidden>
+                <label for="inviteCode">Single-use invitation code</label>
+                <input id="inviteCode" readonly>
+                <p id="inviteExpiry"></p>
+                <button id="copyInvite" type="button">Copy invitation</button>
+            </div>
+        </section>
+    </main>
+</body>
+</html>

@@ -10,20 +10,25 @@ load_dotenv(Path(__file__).resolve().parents[2] / ".env")
 
 class SearchProvider:
 
-    def __init__(self):
+    def __init__(self, admission=None):
         key = os.getenv("TAVILY_API_KEY")
 
         if not key:
             raise RuntimeError("TAVILY_API_KEY is missing")
 
         self.client = AsyncTavilyClient(api_key=key)
+        self.admission = admission
 
     async def search(self, query: str, limit: int = 4):
 
+        if self.admission:
+            await self.admission.admit("tavily")
         result = await self.client.search(
             query=query,
             max_results=min(max(limit, 1), 5),
-            search_depth="basic"
+            search_depth="basic",
+            auto_parameters=False,
+            timeout=20
         )
 
         sources = []

@@ -3,12 +3,14 @@ import json
 from researchmind.gateway.router import ModelGateway
 from researchmind.providers.groq_provider import GroqProvider
 from researchmind.providers.ollama_provider import OllamaProvider
+from researchmind.providers.search_provider import SearchProvider
 from researchmind.providers.academic import (
     ArxivProvider, CrossrefProvider
 )
 from researchmind.research.autonomous import (
     AutonomousResearchWorkflow
 )
+from researchmind.verification.trace import claim_trace
 
 
 
@@ -49,6 +51,7 @@ class DemoSearch:
 def create_workflow(options):
 
     demo = options.demo
+    admission = getattr(options, "provider_admission", None)
     providers = {}
 
     if demo:
@@ -65,28 +68,11 @@ def create_workflow(options):
         if options.provider == "ollama":
             model = OllamaProvider()
         else:
-            model = GroqProvider()
+            model = GroqProvider(admission=admission)
 
         if options.mode in {"quick", "deep"}:
 
-            from researchmind.providers import search_provider
-
-            import inspect
-
-            classes = [
-                cls for _, cls in inspect.getmembers(
-                    search_provider, inspect.isclass
-                )
-                if cls.__module__ == search_provider.__name__
-                and inspect.iscoroutinefunction(
-                    getattr(cls, "search", None)
-                )
-            ]
-
-            if len(classes) != 1:
-                raise RuntimeError("Search provider unavailable")
-
-            providers["tavily"] = classes[0]()
+            providers["tavily"] = SearchProvider(admission=admission)
 
         if options.mode in {"deep", "academic"}:
 
@@ -137,6 +123,7 @@ async def execute_research(options):
     )
 
     feedback = state.output("critic")
+    context = state.output("retriever") or []
 
     if final.get("changed"):
 
@@ -157,7 +144,8 @@ async def execute_research(options):
         ),
         "report": report,
         "sources": state.output("collector") or [],
-        "context": state.output("retriever") or [],
+        "context": context,
+        "claim_review": claim_trace(quality.get("claims", {}).get("findings", []), context),
         "feedback": feedback,
         "quality": quality,
         "revision": final,

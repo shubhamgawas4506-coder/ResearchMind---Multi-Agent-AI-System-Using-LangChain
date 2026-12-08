@@ -1,0 +1,72 @@
+import json
+
+import httpx
+
+from researchmind.providers.response import InvalidModelResponse, TruncatedModelResponse
+
+
+class OpenRouterProvider:
+    """Text streaming through OpenRouter's documented zero-price router."""
+
+    model = "openrouter/free"
+
+    def __init__(self, key, admission=None):
+        self.key = key
+        self.admission = admission
+
+    async def validate(self):
+        async with httpx.AsyncClient(timeout=12, trust_env=False) as client:
+            response = await client.get(
+                "https://openrouter.ai/api/v1/key",
+                headers={"Authorization": "Bearer " + self.key}
+            )
+            if response.status_code in {401, 403}:
+                return False
+            response.raise_for_status()
+            return isinstance(response.json().get("data"), dict)
+
+    async def stream(self, messages):
+        reservation = await self.admission.admit("openrouter") if self.admission else None
+        async with httpx.AsyncClient(timeout=35, trust_env=False) as client:
+            async with client.stream(
+                "POST",
+                "https://openrouter.ai/api/v1/chat/completions",
+                headers={"Authorization": "Bearer " + self.key},
+                json={
+                    "model": self.model,
+                    "messages": messages,
+                    "stream": True,
+                    "max_tokens": 1536,
+                    "provider": {
+                        "max_price": {"prompt": 0, "completion": 0, "request": 0},
+                        "data_collection": "deny",
+                        "zdr": True
+                    }
+                }
+            ) as response:
+                response.raise_for_status()
+                async for line in response.aiter_lines():
+                    if not line.startswith("data:"):
+                        continue
+                    payload = line[5:].strip()
+                    if payload == "[DONE]":
+                        return
+                    try:
+                        event = json.loads(payload)
+                    except ValueError as exc:
+                        raise InvalidModelResponse("Invalid OpenRouter event") from exc
+                    if event.get("error"):
+                        raise InvalidModelResponse("OpenRouter rejected the generation")
+
+                    if reservation and (usage := event.get("usage")):
+                        await self.admission.record_tokens(
+                            reservation, usage.get("prompt_tokens"), usage.get("completion_tokens")
+                        )
+
+                    for choice in event.get("choices", []):
+                        if choice.get("finish_reason") == "length":
+                            raise TruncatedModelResponse("Model output token limit reached")
+                        text = (choice.get("delta") or {}).get("content")
+                        if isinstance(text, str) and text:
+                            yield text
+        raise InvalidModelResponse("OpenRouter response closed before completion")

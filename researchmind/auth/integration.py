@@ -2,11 +2,14 @@ import asyncio
 import os
 
 from contextvars import ContextVar
+from datetime import datetime, timezone
 
 from fastapi import HTTPException, Request
 from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import BaseModel, Field
+from pymongo.errors import PyMongoError
 
+from researchmind.auth.admin import install_admin_routes
 from researchmind.auth.store import AuthStore
 from researchmind.auth.limiter import RateLimiter
 
@@ -28,6 +31,10 @@ class Credentials(BaseModel):
         min_length=1,
         max_length=128
     )
+
+
+class Registration(Credentials):
+    invite: str = Field(default="", max_length=128, repr=False)
 
 
 def install_auth(
@@ -80,6 +87,9 @@ def install_auth(
 
     registration_daily_limit = None
     account_capacity = None
+    registration_open = not public_deployment or (
+        public_registration and os.getenv("RESEARCH_ATOMIC_REGISTRATION") == "1"
+    )
 
     if public_deployment:
         daily = int(os.getenv(
@@ -99,11 +109,17 @@ def install_auth(
             window=86400
         )
 
-    def check_registration_capacity():
+    def check_registration_capacity(invite_hash):
         if registration_daily_limit is None:
             return
 
         try:
+            if not store.users.database["registration_invites"].find_one({
+                "_id": invite_hash,
+                "expires_at": {"$gt": datetime.now(timezone.utc)}
+            }, {"_id": 1}):
+                raise HTTPException(403, "Invitation is invalid or expired")
+
             count = store.users.count_documents(
                 {}, limit=account_capacity
             )
@@ -113,7 +129,7 @@ def install_auth(
                 and registration_daily_limit.allow("global")
             )
 
-        except Exception as exc:
+        except PyMongoError as exc:
             raise HTTPException(
                 503, "Registration temporarily unavailable"
             ) from exc
@@ -145,6 +161,7 @@ def install_auth(
                 "/login",
                 "/favicon.ico",
                 "/api/health",
+                "/api/auth/config",
                 "/api/auth/login",
                 "/api/auth/register"
             }
@@ -155,14 +172,16 @@ def install_auth(
 
         token = request.cookies.get("rm_session")
 
-        user = await asyncio.to_thread(
-            store.resolve_session,
-            token
-        )
+        try:
+            user = await asyncio.to_thread(store.resolve_session, token)
+        except PyMongoError:
+            return JSONResponse(
+                {"detail": "Authentication service unavailable"}, status_code=503
+            )
 
         if not user:
 
-            if path == "/":
+            if path in {"/", "/admin", "/assistant", "/data"}:
                 return RedirectResponse("/login", status_code=303)
 
             return JSONResponse(
@@ -232,6 +251,11 @@ def install_auth(
                 )
 
 
+        if public_deployment:
+            # Render's proxy address is shared by users. Use global and
+            # username budgets without trusting caller-supplied IP headers.
+            return
+
         login_limit.cleanup()
 
         address = (
@@ -276,28 +300,39 @@ def install_auth(
 
         return response
 
-    @app.post("/api/auth/register")
-    async def register(body: Credentials, request: Request):
+    @app.get("/api/auth/config")
+    async def auth_config():
+        return {
+            "registration_open": registration_open,
+            "invitation_required": public_deployment and registration_open
+        }
 
-        if public_deployment and not public_registration:
+    @app.post("/api/auth/register")
+    async def register(body: Registration, request: Request):
+
+        if not registration_open:
             raise HTTPException(
                 403, "Public registration is disabled"
             )
 
         await asyncio.to_thread(check_login_limit, request, body.username)
 
-        await asyncio.to_thread(check_registration_capacity)
+        invite_hash = None
+        if public_deployment:
+            if not body.invite:
+                raise HTTPException(403, "An invitation is required")
+            invite_hash = store.digest(body.invite)
+            await asyncio.to_thread(check_registration_capacity, invite_hash)
 
         try:
 
-            if public_deployment and os.getenv(
-                "RESEARCH_ATOMIC_REGISTRATION", "0"
-            ) == "1":
+            if public_deployment:
                 user = await asyncio.to_thread(
                     store.register_with_capacity,
                     body.username,
                     body.password,
-                    account_capacity
+                    account_capacity,
+                    invite_hash
                 )
             else:
                 user = await asyncio.to_thread(
@@ -335,11 +370,19 @@ def install_auth(
 
         await asyncio.to_thread(check_login_limit, request, body.username)
 
-        user = await asyncio.to_thread(
-            store.authenticate,
-            body.username,
-            body.password
-        )
+        if public_deployment:
+            authenticated = await asyncio.to_thread(
+                store.authenticate_for_session, body.username, body.password
+            )
+            user, session_args = (
+                (authenticated[0], (authenticated[1],))
+                if authenticated else (None, ())
+            )
+        else:
+            user = await asyncio.to_thread(
+                store.authenticate, body.username, body.password
+            )
+            session_args = ()
 
         if not user:
 
@@ -356,11 +399,12 @@ def install_auth(
         try:
             session = await asyncio.to_thread(
                 store.create_session,
-                user["id"]
+                user["id"],
+                *session_args
             )
         except ValueError as exc:
             raise HTTPException(
-                401, "Account no longer exists"
+                401, "Sign-in expired. Please try again."
             ) from exc
 
         return session_response(user, session)
@@ -399,3 +443,4 @@ def install_auth(
     if public_deployment:
         from researchmind.auth.account import install_account_routes
         install_account_routes(app, store)
+        install_admin_routes(app, store, registration_open)

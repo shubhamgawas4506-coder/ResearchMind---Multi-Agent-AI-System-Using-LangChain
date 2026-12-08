@@ -1,0 +1,38 @@
+.data-page .history-panel { position: sticky; top: 0; }
+.data-page .account-row { margin-top: auto; }
+.data-main {
+    width: min(100%, 77rem);
+    margin-inline: auto;
+    padding: clamp(1rem, 4vw, 3rem);
+    min-width: 0;
+}
+.data-main p { color: var(--muted); }
+#dataForm, #dataReport section {
+    background: var(--panel);
+    border: 1px solid var(--rule);
+    padding: 1rem;
+    border-radius: .7rem;
+}
+#dataForm input { padding: .48rem; max-width: 100%; margin: .5rem; }
+#dataForm p { margin-bottom: 0; font-size: .85rem; }
+.data-report-head { display: flex; align-items: center; justify-content: space-between; gap: .5rem; flex-wrap: wrap; }
+#reportName { overflow-wrap: anywhere; }
+#datasetSummary {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
+    gap: .7rem;
+}
+#datasetSummary div { background: var(--surface); border: 1px solid var(--rule); padding: .6rem; border-radius: .5rem; }
+#datasetSummary dd { margin: .25rem 0 0; font-size: 1.4rem; font-variant-numeric: tabular-nums; }
+#dataReport section { margin: 1rem 0; }
+#dataReport h3 { margin-top: 0; }
+.data-table { overflow: auto; max-height: 26rem; }
+.data-table table { width: 100%; border-collapse: collapse; }
+.data-table td, .data-table th { text-align: left; padding: .45rem .6rem; border-bottom: 1px solid var(--rule); max-width: 24rem; overflow-wrap: anywhere; }
+.data-table th { position: sticky; top: 0; background: var(--panel); }
+#histogram { list-style: none; padding: 0; }
+#histogram li { display: grid; grid-template-columns: 7rem minmax(1rem, 1fr) 3rem; align-items: center; gap: .5rem; margin: .35rem 0; }
+#histogram progress { width: 100%; accent-color: var(--accent); }
+@media (max-width: 720px) {
+    .data-page .history-panel { position: static; }
+}

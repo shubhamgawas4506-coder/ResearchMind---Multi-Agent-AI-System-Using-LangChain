@@ -1,26 +1,12 @@
+-r requirements-api.txt
+
+# Local CLI, legacy Streamlit application, and tests
 langchain>=1.0,<2
-langchain-groq
 streamlit
-tavily-python
 beautifulsoup4
 requests
-python-dotenv
 rich
 tenacity
 pytest
-
-httpx
-numpy
-scikit-learn
-pymupdf
-
-pymongo
-mongomock
-
-fastapi
-uvicorn
-mcp>=1.0,<2
-
-reportlab
-python-docx
 pytest-asyncio
+mongomock

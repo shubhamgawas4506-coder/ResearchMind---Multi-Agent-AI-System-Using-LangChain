@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>ResearchMind | Assistant</title>
+    <link rel="icon" href="/static/favicon.svg">
+    <link rel="stylesheet" href="/static/assistant.css">
+    <script src="/static/session.js" defer></script>
+    <script src="/static/markdown-render.js" defer></script>
+    <script src="/static/assistant.js" defer></script>
+</head>
+<body>
+    <aside class="history-panel" aria-label="Workspace navigation">
+        <a class="wordmark" href="/assistant"><span aria-hidden="true">R.</span> ResearchMind</a>
+        <nav class="workspace-links" aria-label="Workspace">
+            <a href="/assistant" aria-current="page">Assistant</a>
+            <a href="/">Research</a>
+            <a href="/data">Data</a>
+        </nav>
+        <button id="newChat" class="primary" type="button">New conversation</button>
+        <button id="temporaryChat" type="button">Temporary conversation</button>
+        <button id="openMemory" type="button">Personal memory</button>
+        <button id="openPersonalKey" type="button" hidden>Personal model key</button>
+        <label class="search-label" for="chatSearch">Conversations</label>
+        <input id="chatSearch" type="search" maxlength="100" placeholder="Search conversations">
+        <label class="checkbox-row"><input id="showArchived" type="checkbox"> Show archived</label>
+        <div id="conversationList"></div>
+        <div class="account-row"><span id="accountName"></span><button id="logoutButton" type="button">Sign out</button></div>
+    </aside>
+    <main class="assistant-main">
+        <header class="chat-top">
+            <div><p class="section-label">Assistant</p><h1 id="chatTitle">Start a conversation</h1></div>
+            <details id="chatActions" hidden>
+                <summary>Manage</summary>
+                <div>
+                    <button id="renameChat" type="button">Rename</button>
+                    <button id="archiveChat" type="button">Archive</button>
+                    <a id="exportChat" href="#">Export JSON</a>
+                    <button id="deleteChat" class="danger" type="button">Delete</button>
+                </div>
+            </details>
+        </header>
+        <section id="messageView" aria-label="Conversation" tabindex="0">
+            <p id="welcome">Ask a question, work through an idea, or draft something. For an answer with sources, use <a href="/">Research</a>.</p>
+            <div id="messages"></div>
+        </section>
+        <form id="chatForm">
+            <p id="chatStatus" role="status"></p>
+            <div id="editBar" hidden>Editing a message will replace later turns. <button id="cancelEdit" type="button">Cancel edit</button></div>
+            <label class="visually-hidden" for="prompt">Message</label>
+            <textarea id="prompt" rows="3" maxlength="4000" placeholder="Message ResearchMind" required></textarea>
+            <div class="composer-options">
+                <label>Model <select id="model"></select></label>
+                <label id="consentField" class="checkbox-row" hidden>
+                    <input id="externalConsent" type="checkbox"> Send recent messages and any relevant enabled memory notes to the selected external model
+                </label>
+                <button id="stopChat" type="button" hidden>Stop</button>
+                <button id="sendChat" class="primary" type="submit">Send</button>
+            </div>
+        </form>
+    </main>
+    <dialog id="manageDialog">
+        <form method="dialog">
+            <h2 id="dialogTitle"></h2>
+            <p id="dialogText"></p>
+            <label id="renameField">Conversation title <input id="newTitle" maxlength="80"></label>
+            <div><button value="cancel" type="submit">Cancel</button><button id="confirmAction" class="primary" value="confirm" type="submit">Confirm</button></div>
+        </form>
+    </dialog>
+    <dialog id="keyDialog">
+        <form id="keyForm">
+            <h2>Personal OpenRouter key</h2>
+            <p>Your key can be selected explicitly for zero-price chat models.</p>
+            <p id="keyConnection"></p>
+            <label for="keyInput">New API key</label>
+            <input id="keyInput" type="password" minlength="16" maxlength="256" autocomplete="off" required>
+            <p id="keyStatus" role="status"></p>
+            <div>
+                <button id="removeKey" class="danger" type="button" hidden>Disconnect</button>
+                <button id="closeKey" type="button">Close</button>
+                <button id="saveKey" class="primary" type="submit">Validate and save</button>
+            </div>
+        </form>
+    </dialog>
+    <dialog id="memoryDialog">
+        <form id="memoryForm">
+            <h2>Personal memory</h2>
+            <label class="checkbox-row"><input id="enableMemory" type="checkbox"> Use relevant notes in saved conversations</label>
+            <p>Save up to 20 preferences or project notes, one per line. Temporary conversations never use them.</p>
+            <label for="memoryNotes">Saved notes</label>
+            <textarea id="memoryNotes" rows="7" maxlength="10019"></textarea>
+            <p id="memoryStatus" role="status"></p>
+            <div>
+                <a href="/api/chat/memory/export">Export notes</a>
+                <button id="closeMemory" type="button">Cancel</button>
+                <button id="saveMemory" class="primary" type="submit">Save</button>
+            </div>
+        </form>
+    </dialog>
+</body>
+</html>

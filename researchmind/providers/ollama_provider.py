@@ -1,4 +1,5 @@
 import httpx
+import json
 
 from researchmind.providers.response import InvalidModelResponse
 
@@ -64,3 +65,30 @@ class OllamaProvider:
             )
 
         return content.strip()
+
+    async def stream(self, messages):
+        async with httpx.AsyncClient(timeout=90, trust_env=False) as client:
+            async with client.stream(
+                "POST",
+                self.base_url + "/api/chat",
+                json={
+                    "model": self.model,
+                    "stream": True,
+                    "messages": messages,
+                    "options": {"num_predict": 1536, "num_ctx": 8192}
+                }
+            ) as response:
+                response.raise_for_status()
+                async for line in response.aiter_lines():
+                    try:
+                        event = json.loads(line)
+                    except ValueError as exc:
+                        raise InvalidModelResponse("Invalid Ollama event") from exc
+                    if event.get("error") or event.get("done_reason") == "length":
+                        raise InvalidModelResponse("Local model response incomplete")
+                    text = event.get("message", {}).get("content")
+                    if isinstance(text, str) and text:
+                        yield text
+                    if event.get("done"):
+                        return
+        raise InvalidModelResponse("Local model response closed before completion")

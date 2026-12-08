@@ -1,0 +1,17 @@
+langchain-groq
+tavily-python
+python-dotenv
+httpx
+numpy
+scikit-learn
+pymupdf
+pymongo
+fastapi
+uvicorn
+mcp>=1.0,<2
+reportlab
+python-docx
+cryptography
+python-multipart
+openpyxl
+defusedxml

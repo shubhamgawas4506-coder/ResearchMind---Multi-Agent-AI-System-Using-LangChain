@@ -1,0 +1,157 @@
+:root {
+    color-scheme: dark;
+    --background: #101816;
+    --panel: #15211d;
+    --surface: #1b2a24;
+    --rule: #33463e;
+    --text: #edf5f0;
+    --muted: #a7bdb2;
+    --accent: #a8e7c9;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+    min-height: 100dvh;
+    margin: 0;
+    background: var(--background);
+    color: var(--text);
+    font: 16px/1.5 system-ui, sans-serif;
+    display: grid;
+    grid-template-columns: minmax(16rem, 20vw) minmax(0, 1fr);
+}
+a { color: var(--accent); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+button, input, select, textarea, summary { font: inherit; }
+button, input, select, textarea, summary {
+    border: 1px solid var(--rule);
+    background: var(--surface);
+    color: var(--text);
+    border-radius: .55rem;
+}
+button, summary, select { cursor: pointer; }
+button, select, summary { padding: .45rem .75rem; }
+button:hover:not(:disabled), summary:hover { border-color: var(--accent); }
+button:disabled { opacity: .5; cursor: default; }
+.primary { background: var(--accent); color: #15291f; font-weight: 650; }
+.danger { color: #ffc2b8; }
+input[type=search], input[type=text], #newTitle { padding: .5rem .65rem; width: 100%; }
+.history-panel {
+    display: flex;
+    flex-direction: column;
+    gap: .65rem;
+    padding: 1.2rem 1rem;
+    border-right: 1px solid var(--rule);
+    min-width: 0;
+    background: var(--panel);
+    height: 100dvh;
+}
+.wordmark { color: var(--text); text-decoration: none; font-weight: 720; font-size: 1.1rem; }
+.wordmark span {
+    display: inline-grid;
+    place-items: center;
+    width: 2rem;
+    height: 2rem;
+    border-radius: .5rem;
+    color: var(--background);
+    background: var(--accent);
+    margin-right: .25rem;
+}
+.workspace-links { display: flex; gap: .5rem; margin: .75rem 0; }
+.workspace-links a {
+    text-decoration: none;
+    padding: .3rem .55rem;
+    border-radius: .3rem;
+}
+.workspace-links [aria-current] { background: var(--surface); color: var(--text); }
+.search-label { font-weight: 650; margin-top: .7rem; }
+.checkbox-row { display: flex; align-items: center; gap: .4rem; color: var(--muted); font-size: .88rem; }
+#conversationList { overflow: auto; min-height: 2.5rem; flex: 1; }
+#conversationList button {
+    display: block;
+    width: 100%;
+    text-align: left;
+    border-color: transparent;
+    background: transparent;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+#conversationList button[aria-current] { background: var(--surface); border-color: var(--rule); }
+.account-row { display: flex; align-items: center; justify-content: space-between; gap: .35rem; font-size: .85rem; }
+#accountName { overflow: hidden; text-overflow: ellipsis; }
+.assistant-main {
+    min-width: 0;
+    height: 100dvh;
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+}
+.chat-top {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    align-items: center;
+    padding: 1rem clamp(1rem, 4vw, 3rem);
+    border-bottom: 1px solid var(--rule);
+}
+.section-label { color: var(--muted); margin: 0; font-size: .88rem; }
+h1 { margin: 0; font-size: clamp(1.35rem, 3vw, 2rem); overflow-wrap: anywhere; }
+#chatActions { position: relative; align-self: center; }
+#chatActions div {
+    position: absolute;
+    z-index: 2;
+    right: 0;
+    display: grid;
+    gap: .3rem;
+    min-width: 9rem;
+    background: var(--panel);
+    border: 1px solid var(--rule);
+    border-radius: .5rem;
+    padding: .4rem;
+}
+#chatActions a { padding: .3rem .55rem; }
+#messageView { overflow: auto; padding: 1.6rem clamp(1rem, 4vw, 3rem); }
+#welcome { color: var(--muted); margin: 2rem auto; max-width: 47rem; }
+#messages { width: min(100%, 47rem); margin: auto; }
+.message {
+    margin-bottom: 1.2rem;
+    padding: .9rem 1rem;
+    border: 1px solid var(--rule);
+    border-radius: .65rem;
+    overflow-wrap: anywhere;
+}
+.message.user { margin-left: clamp(0rem, 6vw, 4rem); background: var(--surface); }
+.message h2, .message h3, .message h4 { color: var(--accent); }
+.message-label { margin: 0 0 .4rem; color: var(--muted); font-size: .85rem; }
+.message-text.plain { white-space: pre-wrap; }
+.message-text p:first-child { margin-top: 0; }
+.message-text pre { background: #0d1612; padding: .75rem; overflow: auto; border-radius: .4rem; }
+.message-text code { font-family: ui-monospace, Consolas, monospace; }
+.rm-table-wrap { overflow-x: auto; }
+.message-text table { border-collapse: collapse; width: 100%; }
+.message-text th, .message-text td { border: 1px solid var(--rule); padding: .4rem; text-align: left; }
+.message-controls { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .65rem; }
+.message-controls button { font-size: .8rem; }
+#chatForm {
+    width: min(100% - 2rem, 47rem);
+    margin: 0 auto;
+    padding-bottom: max(1rem, env(safe-area-inset-bottom));
+}
+#chatStatus { color: var(--muted); margin: .45rem 0; }
+#editBar { margin: .4rem 0; }
+#prompt { width: 100%; resize: vertical; padding: .7rem; max-height: 35vh; min-height: 3rem; }
+.composer-options { display: flex; align-items: center; flex-wrap: wrap; gap: .55rem; }
+#consentField { flex: 1 1 16rem; }
+#sendChat { margin-left: auto; }
+dialog { color: var(--text); background: var(--panel); border: 1px solid var(--rule); border-radius: .6rem; width: min(90vw, 28rem); }
+dialog::backdrop { background: #07100bd9; }
+dialog div { display: flex; justify-content: end; gap: .55rem; margin-top: 1rem; }
+#memoryNotes { display: block; width: 100%; padding: .65rem; resize: vertical; }
+#keyInput { display: block; width: 100%; padding: .55rem; }
+#memoryStatus { color: var(--muted); margin-bottom: 0; }
+.visually-hidden { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+@media (max-width: 720px) {
+    body { display: block; }
+    .history-panel { height: auto; border-right: 0; border-bottom: 1px solid var(--rule); }
+    #conversationList { max-height: 7rem; }
+    .assistant-main { height: calc(100dvh - 4rem); min-height: 37rem; }
+}

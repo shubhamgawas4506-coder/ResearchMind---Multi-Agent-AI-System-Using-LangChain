@@ -22,8 +22,6 @@
             ResearchMind
         </div>
 
-        <div class="version">RESEARCH ENGINE / V2.0</div>
-
         <button id="newResearch" class="new-button">
             + New research
         </button>
@@ -51,8 +49,11 @@
     <main>
 
         <header>
-            <span>Research workspace</span>
-            <span class="tag">ENGINE V2</span>
+            <nav class="workspace-nav" aria-label="Workspace">
+                <a href="/assistant">Assistant</a>
+                <a href="/" aria-current="page">Research</a>
+                <a href="/data">Data</a>
+            </nav>
         </header>
 
         <section class="workspace">
@@ -200,6 +201,12 @@
                 <details class="panel" id="evidencePanel">
                     <summary>Evidence sources</summary>
                     <div id="sources"></div>
+                </details>
+
+                <details class="panel" id="claimReviewPanel" hidden>
+                    <summary>Claim and citation review</summary>
+                    <p>Matches compare the report’s wording with retrieved evidence excerpts.</p>
+                    <div id="claimReview"></div>
                 </details>
 
                 <details class="panel">
