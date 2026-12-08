@@ -21,7 +21,7 @@
         <button id="newChat" class="primary" type="button">New conversation</button>
         <button id="temporaryChat" type="button">Temporary conversation</button>
         <button id="openMemory" type="button">Personal memory</button>
-        <button id="openPersonalKey" type="button" hidden>Personal model key</button>
+        <button id="openPersonalKey" type="button" hidden>API connections</button>
         <label class="search-label" for="chatSearch">Conversations</label>
         <input id="chatSearch" type="search" maxlength="100" placeholder="Search conversations">
         <label class="checkbox-row"><input id="showArchived" type="checkbox"> Show archived</label>
@@ -53,7 +53,8 @@
             <div class="composer-options">
                 <label>Model <select id="model"></select></label>
                 <label id="consentField" class="checkbox-row" hidden>
-                    <input id="externalConsent" type="checkbox"> Send recent messages and any relevant enabled memory notes to the selected external model
+                    <input id="externalConsent" type="checkbox">
+                    <span id="consentText">Confirm external model processing</span>
                 </label>
                 <button id="stopChat" type="button" hidden>Stop</button>
                 <button id="sendChat" class="primary" type="submit">Send</button>
@@ -70,8 +71,27 @@
     </dialog>
     <dialog id="keyDialog">
         <form id="keyForm">
-            <h2>Personal OpenRouter key</h2>
-            <p>Your key can be selected explicitly for zero-price chat models.</p>
+            <h2>API connections</h2>
+            <p>Connect your own AI provider account. Personal keys are encrypted and stored separately for your account.</p>
+
+            <label for="keyProvider">AI provider</label>
+            <select id="keyProvider"></select>
+
+            <p id="providerNotice"></p>
+
+            <p>
+                <a id="providerKeyLink" href="https://openrouter.ai/settings/keys"
+                   target="_blank" rel="noopener noreferrer">
+                    Get an API key
+                </a>
+            </p>
+
+            <p>Personal provider accounts may incur charges. ResearchMind cannot verify your billing plan or guarantee free usage.</p>
+
+            <label class="checkbox-row">
+                <input id="keyConsent" type="checkbox" required>
+                I authorize key validation with this provider and understand its privacy and billing terms.
+            </label>
             <p id="keyConnection"></p>
             <label for="keyInput">New API key</label>
             <input id="keyInput" type="password" minlength="16" maxlength="256" autocomplete="off" required>

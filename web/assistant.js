@@ -10,10 +10,33 @@
     const keyDialog = find("keyDialog");
     const labels = {
         groq: "Groq · shared", openrouter: "OpenRouter · shared",
-        ollama: "Local Ollama", "openrouter-personal": "OpenRouter · personal key"
+        gemini: "Gemini - shared",
+        ollama: "Local Ollama",
+        "openrouter-personal": "OpenRouter - personal key",
+        "groq-personal": "Groq - personal key",
+        "gemini-personal": "Gemini - personal key"
     };
     const api = "/api/chat";
     let models = [];
+    let personalProviders = [];
+
+    const providerInfo = {
+        openrouter: {
+            name: "OpenRouter",
+            url: "https://openrouter.ai/settings/keys",
+            notice: "Uses the configured zero-price router with privacy restrictions."
+        },
+        groq: {
+            name: "Groq",
+            url: "https://console.groq.com/keys",
+            notice: "Uses your Groq account and its applicable limits and billing settings."
+        },
+        gemini: {
+            name: "Google Gemini",
+            url: "https://aistudio.google.com/apikey",
+            notice: "Google's data handling depends on your account and service tier. Unpaid services may use submitted content to improve products. Avoid sensitive information."
+        }
+    };
     let current = null;
     let temporary = false;
     let temporaryHistory = [];
@@ -56,9 +79,35 @@
 
     function modelConsent() {
         const selected = model.value;
-        const external = selected === "auto"
-            ? models.some(item => ["groq", "openrouter"].includes(item.id))
-            : !!selected && selected !== "ollama";
+
+        const externalProviders = selected === "auto"
+            ? models.filter(item =>
+                ["groq", "gemini", "openrouter"].includes(item.id)
+            ).map(item => item.id)
+            : selected && selected !== "ollama"
+                ? [selected.replace(/-personal$/, "")]
+                : [];
+
+        const external = externalProviders.length > 0;
+        const personal = selected.endsWith("-personal");
+
+        const names = externalProviders.map(
+            name => providerInfo[name]?.name || name
+        ).join(", ");
+
+        let notice = external
+            ? "I agree to send recent messages and relevant enabled memory notes to " + names + "."
+            : "";
+
+        if (externalProviders.includes("gemini")) {
+            notice += " Google may use content submitted through unpaid services to improve its products.";
+        }
+
+        if (personal) {
+            notice += " My personal provider account may incur charges.";
+        }
+
+        find("consentText").textContent = notice;
         find("consentField").hidden = !external;
         find("externalConsent").required = external;
     }
@@ -66,11 +115,16 @@
     async function loadModels(preferred = model.value) {
         const config = await readJson(api + "/config");
         models = config.models;
+
+        personalProviders = (
+            config.personal_providers ||
+            (config.personal_key_available ? ["openrouter"] : [])
+        ).filter(name => Object.hasOwn(providerInfo, name));
         find("openPersonalKey").hidden = !config.personal_key_available;
         model.replaceChildren();
-        const shared = models.filter(item => item.id !== "openrouter-personal");
+        const shared = models.filter(item => !item.id.endsWith("-personal"));
         if (shared.length > 1) model.add(new Option("Automatic · shared models", "auto"));
-        for (const item of models) model.add(new Option(labels[item.id] + " · " + item.model, item.id));
+        for (const item of models) model.add(new Option((labels[item.id] || item.id) + " - " + item.model, item.id));
         if (!models.length) {
             model.add(new Option("Unavailable", ""));
             status.textContent = "No assistant model is configured for this account.";
@@ -87,6 +141,7 @@
         find("sendChat").disabled = working || reading || !!current?.archived || models.length === 0;
         prompt.disabled = working || !!current?.archived;
         model.disabled = working || models.length === 0;
+        find("openPersonalKey").disabled = working;
         find("newChat").disabled = working;
         find("temporaryChat").disabled = working;
         find("chatActions").hidden = !current || working;
@@ -219,6 +274,8 @@
 
     async function generate(action, message) {
         if (controller || reading || current?.archived || !models.length) return;
+        if (!find("externalConsent").reportValidity()) return;
+
         const abort = new AbortController();
         controller = abort;
         syncComposer();
@@ -376,53 +433,141 @@
         }
     });
 
-    const keyPath = api + "/keys/openrouter";
+    const keyProvider = find("keyProvider");
+    let keyBusy = false;
+
+    function selectedKeyPath() {
+        const provider = keyProvider.value;
+
+        if (!personalProviders.includes(provider)) {
+            throw new Error("Personal provider unavailable.");
+        }
+
+        return api + "/keys/" + provider;
+    }
+
+    function setKeyBusy(busy) {
+        keyBusy = busy;
+        keyProvider.disabled = busy;
+        find("saveKey").disabled = busy;
+        find("removeKey").disabled = busy;
+        find("closeKey").disabled = busy;
+        find("keyInput").disabled = busy;
+        find("keyConsent").disabled = busy;
+    }
+
     function showKey(connection) {
         find("keyConnection").textContent = connection.masked
-            ? "Connected key " + connection.masked : "No personal key connected.";
+            ? "Connected key " + connection.masked
+            : "No personal key connected.";
+
         find("removeKey").hidden = !connection.masked;
     }
-    find("openPersonalKey").addEventListener("click", () => report((async () => {
-        showKey(await readJson(keyPath));
-        find("keyStatus").textContent = "";
+
+    async function refreshKey() {
+        const info = providerInfo[keyProvider.value];
+
+        if (!info) return;
+
+        find("providerNotice").textContent = info.notice;
+        find("providerKeyLink").href = info.url;
         find("keyInput").value = "";
+        find("keyConsent").checked = false;
+        find("keyStatus").textContent = "";
+        find("removeKey").hidden = true;
+        find("keyConnection").textContent = "Checking connection...";
+
+        setKeyBusy(true);
+
+        try {
+            showKey(await readJson(selectedKeyPath()));
+        } catch (error) {
+            find("keyConnection").textContent = "Connection status unavailable.";
+            find("keyStatus").textContent = error.message;
+        } finally {
+            setKeyBusy(false);
+        }
+    }
+
+    find("openPersonalKey").addEventListener("click", () => report((async () => {
+        if (keyBusy || controller || !personalProviders.length) return;
+
+        const previous = keyProvider.value;
+        keyProvider.replaceChildren();
+
+        for (const provider of personalProviders) {
+            keyProvider.add(new Option(providerInfo[provider].name, provider));
+        }
+
+        if (personalProviders.includes(previous)) {
+            keyProvider.value = previous;
+        }
+
         if (!keyDialog.open) keyDialog.showModal();
+
+        await refreshKey();
     })()));
-    keyDialog.addEventListener("close", () => { find("keyInput").value = ""; });
-    find("closeKey").addEventListener("click", () => keyDialog.close());
+
+    keyProvider.addEventListener("change", () => report(refreshKey()));
+
+    keyDialog.addEventListener("cancel", event => {
+        if (keyBusy) event.preventDefault();
+    });
+
+    keyDialog.addEventListener("close", () => {
+        find("keyInput").value = "";
+        find("keyConsent").checked = false;
+    });
+
+    find("closeKey").addEventListener("click", () => {
+        if (!keyBusy) keyDialog.close();
+    });
+
     find("keyForm").addEventListener("submit", async event => {
         event.preventDefault();
-        const save = find("saveKey");
-        save.disabled = true;
-        find("removeKey").disabled = true;
+
+        if (keyBusy || !find("keyConsent").checked) return;
+
+        const path = selectedKeyPath();
+        const token = find("keyInput").value.trim();
+
+        setKeyBusy(true);
+        find("keyStatus").textContent = "Validating key...";
+
         try {
-            const connection = await readJson(keyPath, {method: "PUT", data: {
-                key: find("keyInput").value.trim()
-            }});
+            const connection = await readJson(path, {
+                method: "PUT",
+                data: {key: token}
+            });
+
             showKey(connection);
-            await loadModels("openrouter-personal");
-            find("keyStatus").textContent = "Key validated and saved.";
+            await loadModels();
+            find("keyStatus").textContent = "Key validated and saved. Select its personal model to use it.";
         } catch (error) {
             find("keyStatus").textContent = error.message;
         } finally {
             find("keyInput").value = "";
-            save.disabled = false;
-            find("removeKey").disabled = false;
+            find("keyConsent").checked = false;
+            setKeyBusy(false);
         }
     });
+
     find("removeKey").addEventListener("click", async () => {
-        const remove = find("removeKey");
-        remove.disabled = true;
-        find("saveKey").disabled = true;
+        if (keyBusy) return;
+
+        const path = selectedKeyPath();
+        setKeyBusy(true);
+
         try {
-            showKey(await readJson(keyPath, {method: "DELETE"}));
+            showKey(await readJson(path, {method: "DELETE"}));
             await loadModels();
             find("keyStatus").textContent = "Key disconnected.";
         } catch (error) {
             find("keyStatus").textContent = error.message;
         } finally {
-            remove.disabled = false;
-            find("saveKey").disabled = false;
+            find("keyInput").value = "";
+            find("keyConsent").checked = false;
+            setKeyBusy(false);
         }
     });
 
