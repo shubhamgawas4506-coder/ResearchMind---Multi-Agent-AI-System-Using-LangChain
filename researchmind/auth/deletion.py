@@ -42,12 +42,14 @@ def delete_account(store, owner, password):
             {"owner": owner},
             session=session
         )
+        db["conversations"].delete_many({"owner": owner}, session=session)
 
         field = "users.user:" + owner
 
         for collection in (
             "daily_quotas",
-            "demo_daily_quotas"
+            "demo_daily_quotas",
+            "chat_daily_quotas"
         ):
             db[collection].update_many(
                 {field: {"$exists": True}},
@@ -67,7 +69,7 @@ def delete_account(store, owner, password):
         ) from exc
 
 
-def save_owned_research(memory, payload, owner):
+def save_owned_research(memory, payload, owner, report_limit=None):
     db = memory.collection.database
 
     def transaction(session):
@@ -82,13 +84,19 @@ def save_owned_research(memory, payload, owner):
                 401, "Account no longer exists"
             )
 
+        match = {"owner": owner, "run_id": payload["run_id"]}
+        if report_limit is not None and (
+            memory.collection.count_documents(
+                {"owner": owner}, limit=report_limit, session=session
+            ) >= report_limit
+            and not memory.collection.find_one(match, {"_id": 1}, session=session)
+        ):
+            raise HTTPException(409, "Report storage limit reached. Delete an old report.")
+
         from datetime import datetime, timezone
 
         memory.collection.update_one(
-            {
-                "owner": owner,
-                "run_id": payload["run_id"]
-            },
+            match,
             {
                 "$set": {
                     "topic": payload.get("topic", ""),

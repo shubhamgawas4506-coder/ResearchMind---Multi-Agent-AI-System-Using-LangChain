@@ -67,6 +67,7 @@ function render(data) {
     $("sources").replaceChildren();
 
     $("evidencePanel").open = false;
+    renderClaimReview(data.demo ? [] : (data.claim_review || []));
 
     for (const source of data.sources || []) {
 
@@ -120,6 +121,49 @@ function render(data) {
             `${event.agent || "System"} - ${event.event}`;
 
         $("events").append(item);
+    }
+}
+
+function renderClaimReview(findings) {
+    const panel = $("claimReviewPanel");
+    const container = $("claimReview");
+    panel.hidden = findings.length === 0;
+    panel.open = false;
+    container.replaceChildren();
+    const labels = {
+        lexical_match: "Wording overlaps with retrieved evidence",
+        numerical_review_required: "Numbers need review",
+        weak_evidence_match: "Weak wording match",
+        unknown_citation: "Citation unavailable",
+        uncited: "Uncited claim"
+    };
+    for (const finding of findings) {
+        const entry = document.createElement("article");
+        entry.className = "source claim-finding";
+        const claim = document.createElement("p");
+        claim.textContent = finding.claim;
+        const status = document.createElement("strong");
+        status.textContent = labels[finding.status] || "Review required";
+        entry.append(claim, status);
+        if (finding.missing_numbers?.length || finding.unknown_citations?.length) {
+            const gap = document.createElement("p");
+            const numbers = finding.missing_numbers?.length
+                ? "Numbers absent from excerpts: " + finding.missing_numbers.join(", ") : "";
+            const citations = finding.unknown_citations?.length
+                ? "Unresolved citations: " + finding.unknown_citations.join(", ") : "";
+            gap.textContent = [numbers, citations].filter(Boolean).join(" · ");
+            entry.append(gap);
+        }
+        for (const evidence of finding.excerpts || []) {
+            const excerpt = document.createElement("blockquote");
+            excerpt.textContent = evidence.excerpt;
+            const link = document.createElement("a");
+            link.href = "#source-" + evidence.source;
+            link.textContent = evidence.page ? `${evidence.source} · page ${evidence.page}` : evidence.source;
+            link.addEventListener("click", () => { $("evidencePanel").open = true; });
+            entry.append(excerpt, link);
+        }
+        container.append(entry);
     }
 }
 

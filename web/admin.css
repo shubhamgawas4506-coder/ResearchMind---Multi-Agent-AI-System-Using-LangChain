@@ -1,0 +1,81 @@
+.admin-page {
+    min-height: 100vh;
+    overflow: auto;
+    background: #111716;
+    color: #eef4f0;
+    font-family: system-ui, sans-serif;
+}
+.admin-page [hidden] {
+    display: none !important;
+}
+.admin-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 1rem max(5vw, 1rem);
+    border-bottom: 1px solid #34423b;
+}
+.admin-header a {
+    color: #a5e4c4;
+}
+.admin-main {
+    width: min(90vw, 66rem);
+    margin: 3rem auto;
+}
+.admin-main h1 {
+    font-size: clamp(2rem, 6vw, 3.75rem);
+    margin: 0 0 1rem;
+}
+.admin-main p {
+    color: #bccdc4;
+    margin: 0.65rem 0;
+}
+.admin-metrics {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+    gap: .75rem;
+    margin: 1.5rem 0;
+}
+.admin-metrics > div, .admin-invite {
+    border: 1px solid #34423b;
+    background: #18231e;
+    padding: 1.1rem;
+    border-radius: .75rem;
+}
+.admin-metrics dd {
+    margin: .4rem 0 0;
+    font-size: 2rem;
+    font-variant-numeric: tabular-nums;
+}
+.admin-page button {
+    background: #a5e4c4;
+    color: #10251a;
+    padding: .55rem .85rem;
+    border: 0;
+    border-radius: .4rem;
+    font: inherit;
+    cursor: pointer;
+}
+.admin-page button:disabled {
+    opacity: .6;
+    cursor: wait;
+}
+.admin-page :focus-visible {
+    outline: 2px solid #d8f9e8;
+    outline-offset: 3px;
+}
+#inviteResult {
+    margin-top: 1rem;
+}
+#inviteCode {
+    display: block;
+    width: min(100%, 35rem);
+    margin: .5rem 0;
+    padding: .5rem;
+    font-family: monospace;
+    background: #101916;
+    color: #eef4f0;
+    border: 1px solid #4d6859;
+}

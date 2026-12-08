@@ -1,35 +1,17 @@
 # Architecture
 
-ResearchMind uses a dependency-aware agent orchestration
-system with asynchronous execution and bounded retries.
+FastAPI serves the ResearchMind workspace, authentication, the research API, the assistant API and an administration view. The research UI is preserved and links to the assistant. Browser requests use same-origin session cookies and CSRF tokens for mutations.
 
-## Components
+| Component | Responsibilities |
+|---|---|
+| Account and policy | PBKDF2 credentials, versioned sessions, signed-in owner context, role checks, expiring invitation digests and persistent public rate limits |
+| Research | Dependency-aware planning, search, evidence collection, retrieval, writing, heuristic claims and citation checks, revision and exports |
+| Assistant | Bounded text context, NDJSON streaming, cancellation, saved and temporary threads, search, branching, revision-checked writes and export |
+| Personal memory | Deduplicated user-entered notes and opt-in lexical matching. Temporary conversations never load personal memory |
+| Model providers | Per-run research gateway and assistant streaming router. MongoDB admission counters limit shared calls and count returned token usage |
+| Storage | SQLite locally. MongoDB public accounts, sessions, conversations, reports, preferences, invite digests and quotas |
+| Local MCP | Stdio-only research history, retrieval and evidence tools |
 
-- Research planner
-- Evidence collector
-- Retrieval engine
-- Research writer
-- Critic
-- Citation and claim verifier
-- Report reviser
-- Model gateway
-- Persistent research memory
-- Report exporter
-- Local MCP server
+Public account creation consumes its invitation and inserts the user in the same capacity transaction. Account deletion removes owned sessions, reports and conversations and clears personal quotas in a transaction. Personal memory is part of the owner’s account document. MongoDB conversation creation updates the owner row in the same transaction so that concurrent deletion and creation cannot leave orphaned data. Existing conversation updates require the owner and expected revision and never upsert. Usage totals stay aggregated after account deletion.
 
-## Persistence
-
-SQLite supports local development.
-
-MongoDB supports persistent accounts, sessions,
-research reports and daily execution quotas.
-
-## Execution
-
-Research execution is bounded by model call budgets,
-timeouts, revision limits and concurrency controls.
-
-## Verification
-
-Citation checks and evidence assessments are heuristic.
-They are not independent factual verification.
+Streaming models are selected by availability, explicit selection and cooldown. Automatic fallback can try another configured adapter before text is emitted. Requests only include text. The assistant has no external tools, and memory notes are treated as data. Offline demonstration research uses labeled synthetic evidence. Provider output and evidence are untrusted.

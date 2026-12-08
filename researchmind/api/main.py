@@ -10,8 +10,10 @@ from types import SimpleNamespace
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from pymongo.errors import PyMongoError
 from researchmind.core.events import event_sink
 from researchmind.api.documents import save_pdf
 from researchmind.api.security import BodyLimitMiddleware
@@ -22,6 +24,8 @@ from researchmind.memory.backend import create_storage
 from researchmind.api.deployment import DeploymentConfig
 from researchmind.api.quota import DailyQuota
 from researchmind.api.policy import PublicPolicy
+from researchmind.gateway.admission import GROQ_FREE_MODEL, ProviderAdmission
+from researchmind.chat.routes import install_chat
 from researchmind.auth.integration import (
     install_auth,
     current_owner
@@ -29,6 +33,7 @@ from researchmind.auth.integration import (
 
 
 ROOT = Path(__file__).resolve().parents[2]
+VERSION = "3.0.0a1"
 
 load_dotenv(ROOT / ".env")
 
@@ -65,7 +70,7 @@ def create_app(db_path=None, auth_required=True):
 
     app = FastAPI(
         title="ResearchMind API",
-        version="2.0.0"
+        version=VERSION
     )
 
     deployment = DeploymentConfig()
@@ -81,6 +86,7 @@ def create_app(db_path=None, auth_required=True):
 
     quota = None
     demo_quota = None
+    provider_admission = None
     policy = PublicPolicy()
 
     if deployment.public:
@@ -92,6 +98,9 @@ def create_app(db_path=None, auth_required=True):
         )
 
     if deployment.public:
+        provider_admission = ProviderAdmission(
+            memory.collection.database["provider_usage"]
+        )
         quota = DailyQuota(
             memory.collection.database["daily_quotas"],
             global_limit=deployment.global_limit,
@@ -110,14 +119,28 @@ def create_app(db_path=None, auth_required=True):
         public_deployment=deployment.public,
         public_registration=policy.registration
     )
+    install_chat(app, auth_store, deployment, policy, provider_admission, ROOT / "web")
+
+    @app.exception_handler(RequestValidationError)
+    async def invalid_request(request, exc):
+        return JSONResponse(
+            {"detail": [
+                {"loc": error["loc"], "type": error["type"]}
+                for error in exc.errors()
+            ]},
+            status_code=422
+        )
+
+    @app.exception_handler(PyMongoError)
+    async def storage_unavailable(request, exc):
+        logging.getLogger(__name__).warning("Database operation failed: %s", type(exc).__name__)
+        return JSONResponse({"detail": "Storage unavailable"}, status_code=503)
 
     semaphore = asyncio.Semaphore(1)
 
 
     @app.middleware("http")
     async def local_access(request: Request, call_next):
-
-        from fastapi.responses import JSONResponse
 
         allowed_clients = {
             "127.0.0.1", "::1", "localhost", "testclient"
@@ -133,6 +156,12 @@ def create_app(db_path=None, auth_required=True):
             response.headers["X-Frame-Options"] = "DENY"
             response.headers["Cache-Control"] = "no-store"
             response.headers["Referrer-Policy"] = "no-referrer"
+            response.headers["Content-Security-Policy"] = (
+                "default-src 'self'; script-src 'self'; "
+                "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+                "font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; "
+                "object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+            )
             response.headers["Permissions-Policy"] = (
                 "camera=(), microphone=(), geolocation=()"
             )
@@ -187,7 +216,7 @@ def create_app(db_path=None, auth_required=True):
 
         return {
             "status": "healthy",
-            "version": "2.0.0",
+            "version": VERSION,
             "live_enabled": (
                 os.getenv("RESEARCH_LIVE_ENABLED") == "1"
             )
@@ -219,6 +248,12 @@ def create_app(db_path=None, auth_required=True):
 
         if body.demo or not deployment.public:
             return
+
+        if (
+            os.getenv("RESEARCH_SHARED_FREE_KEYS_CONFIRMED") != "1"
+            or os.getenv("GROQ_MODEL", GROQ_FREE_MODEL) != GROQ_FREE_MODEL
+        ):
+            raise HTTPException(503, "Shared free research providers are not configured")
 
         user = await asyncio.to_thread(
             auth_store.users.find_one,
@@ -307,7 +342,8 @@ def create_app(db_path=None, auth_required=True):
 
                     options = SimpleNamespace(
                         **body.model_dump(),
-                        documents=[]
+                        documents=[],
+                        provider_admission=provider_admission
                     )
 
                     if body.mode == "document":
@@ -352,7 +388,8 @@ def create_app(db_path=None, auth_required=True):
                         save_owned_research,
                         memory,
                         result,
-                        current_owner.get()
+                        current_owner.get(),
+                        policy.report_limit
                     )
                 else:
                     await asyncio.to_thread(

@@ -82,7 +82,7 @@ class MongoAuthStore:
         return user
 
 
-    def register_with_capacity(self, username, password, capacity):
+    def register_with_capacity(self, username, password, capacity, invite_hash=None):
         from pymongo.errors import PyMongoError
         from fastapi import HTTPException
 
@@ -141,6 +141,17 @@ class MongoAuthStore:
                         503, "Public beta account capacity reached"
                     )
 
+                if invite_hash is not None:
+                    invite = db["registration_invites"].delete_one(
+                        {
+                            "_id": invite_hash,
+                            "expires_at": {"$gt": datetime.now(timezone.utc)}
+                        },
+                        session=session
+                    )
+                    if invite.deleted_count != 1:
+                        raise HTTPException(403, "Invitation is invalid or expired")
+
                 self.users.insert_one(
                     dict(document),
                     session=session
@@ -160,6 +171,10 @@ class MongoAuthStore:
             ) from exc
 
     def authenticate(self, username, password):
+        authenticated = self.authenticate_for_session(username, password)
+        return authenticated[0] if authenticated else None
+
+    def authenticate_for_session(self, username, password):
 
         row = self.users.find_one({
             "username": username.strip().lower()
@@ -178,38 +193,40 @@ class MongoAuthStore:
         return {
             "id": row["id"],
             "username": row["username"]
-        }
+        }, row.get("session_version", 0)
 
-    def create_session(self, user_id):
+    def create_session(self, user_id, expected_version=None):
 
         token = secrets.token_urlsafe(48)
         csrf = secrets.token_urlsafe(32)
 
         expires = int(time.time()) + self.SESSION_TTL
 
-        if not self.users.find_one(
-            {"id": user_id}, {"_id": 1}
-        ):
+        account = self.users.find_one({"id": user_id}, {"session_version": 1})
+        if account is None:
             raise ValueError("Account no longer exists")
+        version = account.get("session_version", 0)
+        if expected_version is not None and expected_version != version:
+            raise ValueError("Account security settings changed")
 
         self.sessions.insert_one({
             "token_hash": self.digest(token),
             "user_id": user_id,
+            "session_version": version,
             "csrf_hash": self.digest(csrf),
             "expires_at": datetime.fromtimestamp(
                 expires, timezone.utc
             )
         })
 
-        if not self.users.find_one(
-            {"id": user_id}, {"_id": 1}
-        ):
+        account = self.users.find_one({"id": user_id}, {"session_version": 1})
+        if account is None or account.get("session_version", 0) != version:
             self.sessions.delete_one({
                 "token_hash": self.digest(token),
                 "user_id": user_id
             })
 
-            raise ValueError("Account no longer exists")
+            raise ValueError("Account security settings changed")
 
         return {
             "token": token,
@@ -238,9 +255,11 @@ class MongoAuthStore:
 
         user = self.users.find_one(
             {"id": session["user_id"]},
-            {"_id": 0, "id": 1, "username": 1}
+            {"_id": 0, "id": 1, "username": 1, "session_version": 1}
         )
 
+        if user is None or user.pop("session_version", 0) != session.get("session_version", 0):
+            return None
         return user
 
     def verify_csrf(self, token, csrf):

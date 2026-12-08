@@ -1,0 +1,77 @@
+import asyncio
+import os
+import time
+from contextlib import aclosing
+
+import httpx
+
+from researchmind.gateway.admission import GROQ_FREE_MODEL, ProviderBudgetExhausted
+from researchmind.gateway.router import GatewayUnavailable
+from researchmind.providers.groq_provider import GroqProvider, retry_delay
+from researchmind.providers.ollama_provider import OllamaProvider
+from researchmind.providers.openrouter import OpenRouterProvider
+from researchmind.providers.response import InvalidModelResponse
+
+
+class ChatGateway:
+    def __init__(self, providers):
+        self.providers = providers
+        self.cooldown_until = {}
+
+    async def stream(self, model, messages):
+        candidates = self.providers if model == "auto" else (model,)
+        last_error = None
+        for name in candidates:
+            if name not in self.providers or self.cooldown_until.get(name, 0) > time.monotonic():
+                continue
+
+            emitted = False
+            try:
+                async with asyncio.timeout(100):
+                    async with aclosing(self.providers[name].stream(messages)) as response:
+                        async for text in response:
+                            emitted = True
+                            yield name, text
+                if emitted:
+                    return
+                raise InvalidModelResponse("Provider returned an empty answer")
+            except ProviderBudgetExhausted as exc:
+                last_error = exc
+            except Exception as exc:
+                status = getattr(exc, "status_code", None)
+                if status is None:
+                    status = getattr(getattr(exc, "response", None), "status_code", None)
+                if status == 429:
+                    self.cooldown_until[name] = time.monotonic() + min(retry_delay(exc, 0), 300)
+                elif status in {401, 403, 404, 500, 502, 503, 504} or isinstance(
+                    exc, (httpx.TransportError, InvalidModelResponse, TimeoutError, ConnectionError)
+                ):
+                    self.cooldown_until[name] = time.monotonic() + 15
+                else:
+                    raise
+                last_error = exc
+            if emitted:
+                raise GatewayUnavailable("The response was interrupted") from last_error
+        raise GatewayUnavailable("No eligible model is available. Try again later.") from last_error
+
+
+def create_chat_gateway(public, admission):
+    providers = {}
+    free_keys = not public or os.getenv("RESEARCH_SHARED_FREE_KEYS_CONFIRMED") == "1"
+    if os.getenv("RESEARCH_CHAT_ENABLED") != "1":
+        return ChatGateway(providers)
+
+    if not public:
+        providers["ollama"] = OllamaProvider(model=os.getenv("OLLAMA_MODEL", "qwen2.5:3b"))
+
+    if (
+        free_keys and os.getenv("GROQ_API_KEY")
+        and (not public or os.getenv("GROQ_MODEL", GROQ_FREE_MODEL) == GROQ_FREE_MODEL)
+    ):
+        providers["groq"] = GroqProvider(admission=admission)
+
+    key = os.getenv("OPENROUTER_API_KEY")
+    if free_keys and key and os.getenv("RESEARCH_OPENROUTER_ENABLED") == "1":
+        providers["openrouter"] = OpenRouterProvider(key, admission)
+
+    return ChatGateway(providers)

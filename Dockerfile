@@ -12,10 +12,10 @@ RUN groupadd --system researchmind \
     && useradd --system --gid researchmind \
     --create-home researchmind
 
-COPY requirements.txt .
+COPY requirements-api.txt .
 
 RUN python -m pip install --upgrade pip \
-    && python -m pip install -r requirements.txt
+    && python -m pip install -r requirements-api.txt
 
 COPY researchmind ./researchmind
 COPY web ./web

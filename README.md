@@ -1,6 +1,6 @@
 # ResearchMind
 
-Autonomous Multi-Agent AI Research Platform.
+ResearchMind is a personal AI workspace for conversations and multi-agent research.
 
 ResearchMind combines intelligent research orchestration,
 multi-source evidence collection, retrieval-augmented generation,
@@ -24,26 +24,13 @@ document intelligence and structured report generation.
 - Research history and analytics
 - PDF, DOCX, Markdown and JSON exports
 - Offline demonstration mode
+- Private streamed conversations and user-managed memory on the 3.0 upgrade branch
 
 ## Technology Stack
 
 Python, FastAPI, LangChain, Groq, MongoDB,
 SQLite, JavaScript, HTML, CSS, Docker,
 Pytest and Model Context Protocol.
-
-## Architecture
-
-    Web Interface
-        |
-    FastAPI and Authentication
-        |
-    Research Orchestrator
-        |
-    Planner -> Evidence Collector -> Retrieval
-        |
-    Writer -> Critic and Verifier -> Reviser
-        |
-    Research Memory and Report Exports
 
 ## Local Development
 
@@ -62,14 +49,9 @@ Open http://127.0.0.1:8000.
 
 ## Verification
 
-- 208 automated tests passed during development
-- MongoDB Atlas connectivity verified
-- Cloud persistence verified
-- Concurrent quota enforcement verified
-- Cross-user isolation verified
-- Authentication and CSRF protection verified
-- Authenticated streaming verified
-- Unauthorized live execution prevented
+The baseline at `a54f6a3` passed 245 automated tests on Python 3.12.
+CI runs offline tests and an integration suite against a disposable MongoDB replica set.
+See [Progress](PROGRESS.md) for upgrade validation and live deployment status.
 
 ## Limitations
 
@@ -78,10 +60,12 @@ factual correctness. Generated research requires review.
 
 External providers impose usage limits.
 
-Hosted deployment and final live validation remain pending.
-
 ## Documentation
 
 - [Architecture](docs/ARCHITECTURE.md)
 - [Deployment](docs/DEPLOYMENT.md)
 - [Security](SECURITY.md)
+- [Roadmap](DEVELOPMENT_ROADMAP.md)
+- [Progress](PROGRESS.md)
+- [Changelog](CHANGELOG.md)
+- [Known limitations](KNOWN_LIMITATIONS.md)

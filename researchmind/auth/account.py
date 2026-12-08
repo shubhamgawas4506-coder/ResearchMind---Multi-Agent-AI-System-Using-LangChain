@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 from fastapi import HTTPException, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
+from pymongo import ReturnDocument
 
 from researchmind.auth.passwords import (
     hash_password,
@@ -82,20 +83,35 @@ def install_account_routes(app, store):
                 400, "Invalid new password"
             ) from None
 
-        result = store.users.update_one(
+        invalidate_sessions(owner, row, {"password_hash": encoded})
+
+    def invalidate_sessions(owner, row, updates=None):
+        change = {"$inc": {"session_version": 1}}
+        if updates:
+            change["$set"] = updates
+
+        updated = store.users.find_one_and_update(
             {
                 "id": owner,
                 "password_hash": row["password_hash"]
             },
-            {"$set": {"password_hash": encoded}}
+            change,
+            projection={"session_version": 1},
+            return_document=ReturnDocument.AFTER
         )
 
-        if result.modified_count != 1:
+        if updated is None:
             raise HTTPException(
                 409, "Account changed. Please retry."
             )
 
-        store.sessions.delete_many({"user_id": owner})
+        store.sessions.delete_many({
+            "user_id": owner,
+            "$or": [
+                {"session_version": {"$exists": False}},
+                {"session_version": {"$lt": updated["session_version"]}}
+            ]
+        })
 
     def revoke_sessions(owner, password):
         row = store.users.find_one({"id": owner})
@@ -107,7 +123,7 @@ def install_account_routes(app, store):
                 403, "Incorrect password"
             )
 
-        store.sessions.delete_many({"user_id": owner})
+        invalidate_sessions(owner, row)
 
     def signed_out_response(message):
         response = JSONResponse({
@@ -193,16 +209,22 @@ def install_account_routes(app, store):
                 allowed_fields
             ).sort("created_at", -1)
         )
+        conversations = list(store.users.database["conversations"].find(
+            {"owner": owner}, {"_id": 0, "owner": 0}
+        ).sort("updated_at", -1))
+        from researchmind.chat.memory import MongoPersonalMemory
 
         return {
-            "format_version": 1,
+            "format_version": 2,
             "application": "ResearchMind",
             "exported_at": datetime.now(
                 timezone.utc
             ).isoformat(),
             "account": account,
             "research_count": len(records),
-            "research": records
+            "research": records,
+            "conversations": conversations,
+            "memory": MongoPersonalMemory(store).get(owner)
         }
 
     @app.post("/api/account/export")

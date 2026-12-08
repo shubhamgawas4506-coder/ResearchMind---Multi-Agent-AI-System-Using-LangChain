@@ -1,6 +1,14 @@
 const $ = id => document.getElementById(id);
 
 let registering = false;
+let invitationRequired = false;
+
+fetch("/api/auth/config").then(async response => {
+    if (!response.ok) return;
+    const config = await response.json();
+    invitationRequired = config.invitation_required;
+    $("switchAuth").hidden = !config.registration_open;
+}).catch(() => {});
 
 $("switchAuth").onclick = () => {
 
@@ -19,6 +27,9 @@ $("switchAuth").onclick = () => {
         : "Create an account";
 
     $("password").minLength = registering ? 12 : 1;
+    $("inviteField").hidden = !registering || !invitationRequired;
+    $("invite").required = registering && invitationRequired;
+    if (!registering) $("invite").value = "";
 
     $("password").autocomplete = registering
         ? "new-password"
@@ -42,6 +53,12 @@ $("authForm").onsubmit = async event => {
             ? "/api/auth/register"
             : "/api/auth/login";
 
+        const credentials = {
+            username: $("username").value.trim(),
+            password: $("password").value
+        };
+        if (registering && invitationRequired) credentials.invite = $("invite").value.trim();
+
         const response = await fetch(endpoint, {
 
             method: "POST",
@@ -50,10 +67,7 @@ $("authForm").onsubmit = async event => {
                 "Content-Type": "application/json"
             },
 
-            body: JSON.stringify({
-                username: $("username").value.trim(),
-                password: $("password").value
-            })
+            body: JSON.stringify(credentials)
         });
 
         const data = await response.json();
