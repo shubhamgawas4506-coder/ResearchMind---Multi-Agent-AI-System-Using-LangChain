@@ -46,7 +46,7 @@ def test_healthy_provider():
 
 def test_single_transport_failure():
     health = ProviderHealth()
-    health.failure("groq", ConnectionError())
+    health.failure(health.acquire("groq"), ConnectionError())
     assert health.acquire("groq")
     assert health.snapshot()["groq"]["failures"] == 1
 
@@ -54,8 +54,8 @@ def test_single_transport_failure():
 def test_repeated_failures_open_circuit():
     health = ProviderHealth()
 
-    health.failure("groq", ConnectionError())
-    health.failure("groq", ConnectionError())
+    health.failure(health.acquire("groq"), ConnectionError())
+    health.failure(health.acquire("groq"), ConnectionError())
 
     assert not health.acquire("groq")
     assert health.snapshot()["groq"]["status"] == "open"
@@ -63,7 +63,7 @@ def test_repeated_failures_open_circuit():
 
 def test_rate_limit_immediate_cooldown():
     health = ProviderHealth(clock=Clock())
-    health.failure("groq", http_error(429))
+    health.failure(health.acquire("groq"), http_error(429))
 
     assert not health.acquire("groq")
     assert health.snapshot()["groq"]["retry_after"] == 20
@@ -71,7 +71,7 @@ def test_rate_limit_immediate_cooldown():
 
 def test_configuration_cooldown():
     health = ProviderHealth(clock=Clock())
-    health.failure("groq", http_error(401))
+    health.failure(health.acquire("groq"), http_error(401))
 
     assert not health.acquire("groq")
     assert health.snapshot()["groq"]["retry_after"] == 60
@@ -81,7 +81,7 @@ def test_budget_cooldown():
     health = ProviderHealth(clock=Clock())
 
     health.failure(
-        "groq", ProviderBudgetExhausted("Test budget")
+        health.acquire("groq"), ProviderBudgetExhausted("Test budget")
     )
 
     assert not health.acquire("groq")
@@ -92,7 +92,7 @@ def test_only_one_recovery_probe():
     clock = Clock()
     health = ProviderHealth(clock=clock)
 
-    health.failure("groq", http_error(429))
+    health.failure(health.acquire("groq"), http_error(429))
     clock.advance(21)
 
     assert health.acquire("groq")
@@ -104,12 +104,13 @@ def test_recovery_success():
     clock = Clock()
     health = ProviderHealth(clock=clock)
 
-    health.failure("groq", http_error(429))
+    health.failure(health.acquire("groq"), http_error(429))
     clock.advance(21)
 
-    assert health.acquire("groq")
+    lease = health.acquire("groq")
+    assert lease
 
-    health.success("groq")
+    health.success(lease)
 
     assert health.acquire("groq")
     assert health.snapshot()["groq"]["failures"] == 0
@@ -120,12 +121,13 @@ def test_recovery_failure():
     clock = Clock()
     health = ProviderHealth(clock=clock)
 
-    health.failure("groq", http_error(429))
+    health.failure(health.acquire("groq"), http_error(429))
     clock.advance(21)
 
-    assert health.acquire("groq")
+    lease = health.acquire("groq")
+    assert lease
 
-    health.failure("groq", ConnectionError())
+    health.failure(lease, ConnectionError())
 
     assert not health.acquire("groq")
 
@@ -134,18 +136,19 @@ def test_cancelled_probe_can_be_retried():
     clock = Clock()
     health = ProviderHealth(clock=clock)
 
-    health.failure("groq", http_error(429))
+    health.failure(health.acquire("groq"), http_error(429))
     clock.advance(21)
 
-    assert health.acquire("groq")
-    health.release("groq")
+    lease = health.acquire("groq")
+    assert lease
+    health.release(lease)
 
     assert health.acquire("groq")
 
 
 def test_unexpected_error_not_counted():
     health = ProviderHealth()
-    health.failure("groq", RuntimeError("Programming error"))
+    health.failure(health.acquire("groq"), RuntimeError("Programming error"))
 
     assert health.snapshot()["groq"]["failures"] == 0
     assert health.acquire("groq")
@@ -153,7 +156,7 @@ def test_unexpected_error_not_counted():
 
 def test_provider_isolation():
     health = ProviderHealth()
-    health.failure("groq", http_error(429))
+    health.failure(health.acquire("groq"), http_error(429))
 
     assert not health.acquire("groq")
     assert health.acquire("gemini")
@@ -179,7 +182,7 @@ class Successful:
 def test_research_skips_unhealthy_provider():
     health = ProviderHealth()
 
-    health.failure("groq", http_error(429))
+    health.failure(health.acquire("groq"), http_error(429))
 
     gateway = ModelGateway(
         {
@@ -231,7 +234,7 @@ def test_shared_chat_research_health():
 
 def test_explicit_model_respects_open_circuit():
     health = ProviderHealth()
-    health.failure("groq", http_error(429))
+    health.failure(health.acquire("groq"), http_error(429))
 
     chat = ChatGateway(
         {"groq": Failed(), "gemini": Successful()},
@@ -259,7 +262,7 @@ def test_personal_gateway_health_isolated():
     )
 
     first.health.failure(
-        "openrouter-personal", http_error(401)
+        first.health.acquire("openrouter-personal"), http_error(401)
     )
 
     assert not first.health.acquire("openrouter-personal")

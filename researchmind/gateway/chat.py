@@ -42,7 +42,8 @@ class ChatGateway:
             if self.cooldown_until.get(name, 0) > time.monotonic():
                 continue
 
-            if not self.health.acquire(name):
+            lease = self.health.acquire(name)
+            if lease is None:
                 continue
 
             emitted = False
@@ -53,11 +54,11 @@ class ChatGateway:
                             emitted = True
                             yield name, text
                 if emitted:
-                    self.health.success(name)
+                    self.health.success(lease)
                     return
                 raise InvalidModelResponse("Provider returned an empty answer")
             except Exception as exc:
-                self.health.failure(name, exc)
+                self.health.failure(lease, exc)
 
                 if not recoverable_failure(
                     exc, allow_configuration=True
@@ -66,7 +67,7 @@ class ChatGateway:
 
                 last_error = exc
             finally:
-                self.health.release(name)
+                self.health.release(lease)
             if emitted:
                 raise GatewayUnavailable("The response was interrupted") from last_error
         raise GatewayUnavailable("No eligible model is available. Try again later.") from last_error

@@ -87,7 +87,8 @@ class ModelGateway:
                         "Gateway attempt budget exhausted"
                     )
 
-                if not self.health.acquire(name):
+                lease = self.health.acquire(name)
+                if lease is None:
                     continue
 
                 self.attempts += 1
@@ -120,7 +121,7 @@ class ModelGateway:
                     )
                 })
 
-                self.health.success(name)
+                self.health.success(lease)
                 return response
 
             except Exception as exc:
@@ -138,13 +139,13 @@ class ModelGateway:
                     )
                 })
 
-                self.health.failure(name, exc)
+                self.health.failure(lease, exc)
                 recoverable = recoverable_failure(exc)
 
                 if not recoverable:
                     raise
             finally:
-                self.health.release(name)
+                self.health.release(lease)
 
         raise GatewayUnavailable(
             "All eligible model providers failed"
