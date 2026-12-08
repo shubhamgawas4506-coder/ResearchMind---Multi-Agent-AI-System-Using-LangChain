@@ -1,7 +1,9 @@
 import json
+import os
 
 from researchmind.gateway.router import ModelGateway
 from researchmind.providers.groq_provider import GroqProvider
+from researchmind.providers.openrouter import OpenRouterProvider
 from researchmind.providers.ollama_provider import OllamaProvider
 from researchmind.providers.search_provider import SearchProvider
 from researchmind.providers.academic import (
@@ -79,8 +81,26 @@ def create_workflow(options):
             providers["arxiv"] = ArxivProvider()
             providers["crossref"] = CrossrefProvider()
 
+    model_providers = {options.provider: model}
+
+    if (
+        not demo
+        and options.provider == "groq"
+        and os.getenv("RESEARCH_OPENROUTER_ENABLED") == "1"
+        and os.getenv("RESEARCH_OPENROUTER_RESEARCH_FALLBACK") == "1"
+        and os.getenv("OPENROUTER_API_KEY")
+        and (
+            admission is None
+            or os.getenv("RESEARCH_SHARED_FREE_KEYS_CONFIRMED") == "1"
+        )
+    ):
+        model_providers["openrouter"] = OpenRouterProvider(
+            os.environ["OPENROUTER_API_KEY"],
+            admission
+        )
+
     gateway = ModelGateway(
-        {options.provider: model},
+        model_providers,
         primary=options.provider,
         max_attempts=options.max_calls
     )

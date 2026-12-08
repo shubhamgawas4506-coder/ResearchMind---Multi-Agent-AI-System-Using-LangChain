@@ -1,6 +1,8 @@
 import asyncio
 import time
 
+import httpx
+
 from researchmind.providers.response import InvalidModelResponse
 from researchmind.providers.groq_provider import is_rate_limit
 
@@ -123,7 +125,8 @@ class ModelGateway:
                     or isinstance(exc, (
                         InvalidModelResponse,
                         TimeoutError,
-                        ConnectionError
+                        ConnectionError,
+                        httpx.TransportError
                     ))
                     or getattr(
                         exc,

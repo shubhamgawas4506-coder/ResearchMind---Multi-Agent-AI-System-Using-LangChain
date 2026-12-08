@@ -25,6 +25,23 @@ class OpenRouterProvider:
             response.raise_for_status()
             return isinstance(response.json().get("data"), dict)
 
+    async def generate(self, system, prompt):
+        from contextlib import aclosing
+
+        messages = [
+            {"role": "system", "content": system},
+            {"role": "user", "content": prompt}
+        ]
+        parts = []
+        async with aclosing(self.stream(messages)) as response:
+            async for text in response:
+                parts.append(text)
+
+        answer = "".join(parts).strip()
+        if not answer:
+            raise InvalidModelResponse("Empty OpenRouter response")
+        return answer
+
     async def stream(self, messages):
         reservation = await self.admission.admit("openrouter") if self.admission else None
         async with httpx.AsyncClient(timeout=35, trust_env=False) as client:

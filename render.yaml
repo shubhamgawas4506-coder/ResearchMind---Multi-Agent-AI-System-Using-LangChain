@@ -27,6 +27,8 @@ services:
         value: "0"
       - key: RESEARCH_OPENROUTER_ENABLED
         value: "0"
+      - key: RESEARCH_OPENROUTER_RESEARCH_FALLBACK
+        value: "0"
       - key: RESEARCH_BYOK_ENABLED
         value: "0"
       - key: RESEARCH_GLOBAL_DAILY_LIMIT
