@@ -2,6 +2,8 @@ import json
 
 import httpx
 
+from researchmind.providers.token_budget import reserve_generation
+
 from researchmind.providers.response import InvalidModelResponse, TruncatedModelResponse
 
 
@@ -43,7 +45,9 @@ class OpenRouterProvider:
         return answer
 
     async def stream(self, messages):
-        reservation = await self.admission.admit("openrouter") if self.admission else None
+        reservation = await reserve_generation(
+            self.admission, "openrouter", messages, 1536
+        )
         async with httpx.AsyncClient(timeout=35, trust_env=False) as client:
             async with client.stream(
                 "POST",

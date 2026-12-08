@@ -18,6 +18,13 @@ WINDOWS = {
 }
 
 
+TOKEN_LIMITS = {
+    "groq": 100_000,
+    "gemini": 50_000,
+    "openrouter": 50_000
+}
+
+
 class ProviderBudgetExhausted(InvalidModelResponse):
     """The shared provider's configured budget has been reached."""
 
@@ -31,9 +38,37 @@ class ProviderAdmission:
             if not 1 <= limit <= maximum:
                 raise RuntimeError(f"Invalid {setting}")
             self.limits[name] = limit
+        self.token_limits = {}
+
+        if os.getenv("RESEARCH_TOKEN_BUDGET_ENABLED", "0") == "1":
+            for name, default in TOKEN_LIMITS.items():
+                setting = "RESEARCH_" + name.upper() + "_DAILY_TOKENS"
+                limit = int(os.getenv(setting, str(default)))
+
+                if not 1 <= limit <= 10_000_000:
+                    raise RuntimeError(f"Invalid {setting}")
+
+                self.token_limits[name] = limit
+
         collection.create_index("expires_at", expireAfterSeconds=0)
 
-    def reserve(self, provider):
+    def reserve(self, provider, estimated_tokens=None):
+        token_limit = self.token_limits.get(provider)
+
+        if token_limit is not None:
+            if (
+                type(estimated_tokens) is not int
+                or estimated_tokens <= 0
+            ):
+                raise ProviderBudgetExhausted(
+                    "Token reservation required"
+                )
+
+            if estimated_tokens > token_limit:
+                raise ProviderBudgetExhausted(
+                    "Request exceeds shared token budget"
+                )
+
         now = datetime.now(timezone.utc)
         window = WINDOWS[provider][0]
         period = now.strftime("%Y-%m" if window == "month" else "%Y-%m-%d")
@@ -45,6 +80,7 @@ class ProviderAdmission:
                     "provider": provider,
                     "period": period,
                     "attempts": 0,
+                    "reserved_tokens": 0,
                     "expires_at": now + timedelta(days=62)
                 }},
                 upsert=True
@@ -52,9 +88,24 @@ class ProviderAdmission:
         except DuplicateKeyError:
             pass
 
+        query = {
+            "_id": key,
+            "attempts": {"$lt": self.limits[provider]}
+        }
+
+        increments = {"attempts": 1}
+
+        if token_limit is not None:
+            # Existing daily documents may predate token accounting.
+            # Fail closed until the next UTC period if so.
+            query["reserved_tokens"] = {
+                "$lte": token_limit - estimated_tokens
+            }
+            increments["reserved_tokens"] = estimated_tokens
+
         reservation = self.collection.update_one(
-            {"_id": key, "attempts": {"$lt": self.limits[provider]}},
-            {"$inc": {"attempts": 1}}
+            query,
+            {"$inc": increments}
         )
         if reservation.modified_count != 1:
             raise ProviderBudgetExhausted("Shared provider budget exhausted")
@@ -62,6 +113,11 @@ class ProviderAdmission:
 
     async def admit(self, provider):
         return await asyncio.to_thread(self.reserve, provider)
+
+    async def admit_tokens(self, provider, estimated_tokens):
+        return await asyncio.to_thread(
+            self.reserve, provider, estimated_tokens
+        )
 
     async def record_tokens(self, key, input_tokens, output_tokens):
         if not all(

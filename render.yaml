@@ -51,6 +51,14 @@ services:
         value: "gemini"
       - key: RESEARCH_ROUTE_GENERAL
         value: "groq"
+      - key: RESEARCH_TOKEN_BUDGET_ENABLED
+        value: "0"
+      - key: RESEARCH_GROQ_DAILY_TOKENS
+        value: "100000"
+      - key: RESEARCH_GEMINI_DAILY_TOKENS
+        value: "50000"
+      - key: RESEARCH_OPENROUTER_DAILY_TOKENS
+        value: "50000"
       - key: RESEARCH_BYOK_ENABLED
         value: "0"
       - key: RESEARCH_GLOBAL_DAILY_LIMIT

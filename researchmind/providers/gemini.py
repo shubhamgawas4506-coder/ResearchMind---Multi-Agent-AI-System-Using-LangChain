@@ -3,6 +3,8 @@
 import os
 import httpx
 
+from researchmind.providers.token_budget import reserve_generation
+
 from researchmind.providers.response import (
     InvalidModelResponse,
     TruncatedModelResponse
@@ -91,9 +93,8 @@ class GeminiProvider:
     async def complete(self, messages, max_tokens):
         payload = self.payload(messages, max_tokens)
 
-        reservation = (
-            await self.admission.admit("gemini")
-            if self.admission else None
+        reservation = await reserve_generation(
+            self.admission, "gemini", messages, max_tokens
         )
 
         endpoint = (
