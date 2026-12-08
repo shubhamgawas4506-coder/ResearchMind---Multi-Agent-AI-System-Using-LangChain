@@ -6,6 +6,10 @@ from contextlib import aclosing
 
 from researchmind.gateway.admission import GROQ_FREE_MODEL, ProviderBudgetExhausted
 from researchmind.gateway.router import GatewayUnavailable
+from researchmind.gateway.health import (
+    ProviderHealth,
+    SHARED_PROVIDER_HEALTH
+)
 from researchmind.gateway.policy import (
     ordered_candidates,
     classify_failure,
@@ -19,8 +23,9 @@ from researchmind.providers.response import InvalidModelResponse
 
 
 class ChatGateway:
-    def __init__(self, providers):
+    def __init__(self, providers, health=None):
         self.providers = providers
+        self.health = health if health is not None else ProviderHealth()
         self.cooldown_until = {}
 
     async def stream(self, model, messages):
@@ -31,7 +36,13 @@ class ChatGateway:
         )
         last_error = None
         for name in candidates:
-            if name not in self.providers or self.cooldown_until.get(name, 0) > time.monotonic():
+            if name not in self.providers:
+                continue
+
+            if self.cooldown_until.get(name, 0) > time.monotonic():
+                continue
+
+            if not self.health.acquire(name):
                 continue
 
             emitted = False
@@ -42,27 +53,20 @@ class ChatGateway:
                             emitted = True
                             yield name, text
                 if emitted:
+                    self.health.success(name)
                     return
                 raise InvalidModelResponse("Provider returned an empty answer")
-            except ProviderBudgetExhausted as exc:
-                last_error = exc
             except Exception as exc:
-                kind = classify_failure(exc)
+                self.health.failure(name, exc)
 
-                if kind == "rate_limit":
-                    self.cooldown_until[name] = (
-                        time.monotonic()
-                        + min(retry_delay(exc, 0), 300)
-                    )
-                elif recoverable_failure(
+                if not recoverable_failure(
                     exc, allow_configuration=True
                 ):
-                    self.cooldown_until[name] = (
-                        time.monotonic() + 15
-                    )
-                else:
                     raise
+
                 last_error = exc
+            finally:
+                self.health.release(name)
             if emitted:
                 raise GatewayUnavailable("The response was interrupted") from last_error
         raise GatewayUnavailable("No eligible model is available. Try again later.") from last_error
@@ -91,4 +95,4 @@ def create_chat_gateway(public, admission):
     if free_keys and key and os.getenv("RESEARCH_OPENROUTER_ENABLED") == "1":
         providers["openrouter"] = OpenRouterProvider(key, admission)
 
-    return ChatGateway(providers)
+    return ChatGateway(providers, health=SHARED_PROVIDER_HEALTH)

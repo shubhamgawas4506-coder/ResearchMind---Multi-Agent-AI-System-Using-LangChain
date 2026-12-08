@@ -218,7 +218,11 @@ async def test_auto_fallback_only_before_visible_text():
     assert [chunk async for chunk in gateway.stream("auto", [])] == [
         ("openrouter", "Fixture "), ("openrouter", "**answer**")
     ]
-    assert "groq" in gateway.cooldown_until
+    health = gateway.health.snapshot()["groq"]
+    assert health["status"] == "open"
+    assert health["last_failure"] == "rate_limit"
+    assert health["retry_after"] > 0
+    assert not gateway.health.acquire("groq")
 
     gateway = ChatGateway({"groq": Interrupted(), "openrouter": fallback})
     stream = gateway.stream("auto", [])

@@ -2,6 +2,7 @@ import json
 import os
 
 from researchmind.gateway.router import ModelGateway
+from researchmind.gateway.health import SHARED_PROVIDER_HEALTH
 from researchmind.providers.groq_provider import GroqProvider
 from researchmind.providers.openrouter import OpenRouterProvider
 from researchmind.providers.gemini import create_gemini_provider
@@ -113,7 +114,8 @@ def create_workflow(options):
     gateway = ModelGateway(
         model_providers,
         primary=options.provider,
-        max_attempts=options.max_calls
+        max_attempts=options.max_calls,
+        health=None if demo else SHARED_PROVIDER_HEALTH
     )
 
     workflow = AutonomousResearchWorkflow(

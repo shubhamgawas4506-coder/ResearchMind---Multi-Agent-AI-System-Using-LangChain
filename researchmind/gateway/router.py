@@ -8,6 +8,7 @@ from researchmind.gateway.policy import (
 )
 
 from researchmind.providers.response import InvalidModelResponse
+from researchmind.gateway.health import ProviderHealth
 
 
 class GatewayUnavailable(RuntimeError):
@@ -22,7 +23,8 @@ class ModelGateway:
         primary="groq",
         routes=None,
         max_attempts=10,
-        timeout=120
+        timeout=120,
+        health=None
     ):
 
         if primary not in providers:
@@ -41,6 +43,7 @@ class ModelGateway:
         self.attempts = 0
         self.metrics = []
         self.lock = asyncio.Lock()
+        self.health = health if health is not None else ProviderHealth()
 
     def classify_task(self, system):
 
@@ -84,6 +87,9 @@ class ModelGateway:
                         "Gateway attempt budget exhausted"
                     )
 
+                if not self.health.acquire(name):
+                    continue
+
                 self.attempts += 1
 
             started = time.monotonic()
@@ -114,6 +120,7 @@ class ModelGateway:
                     )
                 })
 
+                self.health.success(name)
                 return response
 
             except Exception as exc:
@@ -131,10 +138,13 @@ class ModelGateway:
                     )
                 })
 
+                self.health.failure(name, exc)
                 recoverable = recoverable_failure(exc)
 
                 if not recoverable:
                     raise
+            finally:
+                self.health.release(name)
 
         raise GatewayUnavailable(
             "All eligible model providers failed"
