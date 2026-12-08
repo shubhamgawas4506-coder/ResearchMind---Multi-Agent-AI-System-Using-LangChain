@@ -81,6 +81,9 @@ class ProviderAdmission:
                     "period": period,
                     "attempts": 0,
                     "reserved_tokens": 0,
+                    "accounted_attempts": 0,
+                    "unaccounted_attempts": 0,
+                    "reported_total_tokens": 0,
                     "expires_at": now + timedelta(days=62)
                 }},
                 upsert=True
@@ -96,12 +99,38 @@ class ProviderAdmission:
         increments = {"attempts": 1}
 
         if token_limit is not None:
-            # Existing daily documents may predate token accounting.
-            # Fail closed until the next UTC period if so.
+            remaining = token_limit - estimated_tokens
+
+            # Never assume earlier unaccounted requests were free.
+            # Legacy documents without these counters fail closed.
+            query["unaccounted_attempts"] = 0
+
             query["reserved_tokens"] = {
-                "$lte": token_limit - estimated_tokens
+                "$gte": 0,
+                "$lte": remaining
             }
+
+            query["reported_total_tokens"] = {
+                "$gte": 0,
+                "$lte": remaining
+            }
+
+            query["accounted_attempts"] = {"$gte": 0}
+
+            query["$expr"] = {
+                "$eq": [
+                    {"$ifNull": ["$attempts", -1]},
+                    {"$ifNull": ["$accounted_attempts", -2]}
+                ]
+            }
+
             increments["reserved_tokens"] = estimated_tokens
+            increments["accounted_attempts"] = 1
+
+        elif provider in TOKEN_LIMITS:
+            # Record calls made while token accounting is disabled.
+            # A later configuration change cannot erase this history.
+            increments["unaccounted_attempts"] = 1
 
         reservation = self.collection.update_one(
             query,
@@ -130,6 +159,7 @@ class ProviderAdmission:
             {"_id": key},
             {"$inc": {
                 "reported_input_tokens": input_tokens,
-                "reported_output_tokens": output_tokens
+                "reported_output_tokens": output_tokens,
+                "reported_total_tokens": input_tokens + output_tokens
             }}
         )
