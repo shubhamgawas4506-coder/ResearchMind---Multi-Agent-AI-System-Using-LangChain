@@ -3,10 +3,14 @@ import os
 import time
 from contextlib import aclosing
 
-import httpx
 
 from researchmind.gateway.admission import GROQ_FREE_MODEL, ProviderBudgetExhausted
 from researchmind.gateway.router import GatewayUnavailable
+from researchmind.gateway.policy import (
+    ordered_candidates,
+    classify_failure,
+    recoverable_failure
+)
 from researchmind.providers.groq_provider import GroqProvider, retry_delay
 from researchmind.providers.ollama_provider import OllamaProvider
 from researchmind.providers.openrouter import OpenRouterProvider
@@ -20,7 +24,11 @@ class ChatGateway:
         self.cooldown_until = {}
 
     async def stream(self, model, messages):
-        candidates = self.providers if model == "auto" else (model,)
+        candidates = ordered_candidates(
+            self.providers,
+            preferred=None if model == "auto" else model,
+            allow_fallback=model == "auto"
+        )
         last_error = None
         for name in candidates:
             if name not in self.providers or self.cooldown_until.get(name, 0) > time.monotonic():
@@ -39,15 +47,19 @@ class ChatGateway:
             except ProviderBudgetExhausted as exc:
                 last_error = exc
             except Exception as exc:
-                status = getattr(exc, "status_code", None)
-                if status is None:
-                    status = getattr(getattr(exc, "response", None), "status_code", None)
-                if status == 429:
-                    self.cooldown_until[name] = time.monotonic() + min(retry_delay(exc, 0), 300)
-                elif status in {401, 403, 404, 500, 502, 503, 504} or isinstance(
-                    exc, (httpx.TransportError, InvalidModelResponse, TimeoutError, ConnectionError)
+                kind = classify_failure(exc)
+
+                if kind == "rate_limit":
+                    self.cooldown_until[name] = (
+                        time.monotonic()
+                        + min(retry_delay(exc, 0), 300)
+                    )
+                elif recoverable_failure(
+                    exc, allow_configuration=True
                 ):
-                    self.cooldown_until[name] = time.monotonic() + 15
+                    self.cooldown_until[name] = (
+                        time.monotonic() + 15
+                    )
                 else:
                     raise
                 last_error = exc

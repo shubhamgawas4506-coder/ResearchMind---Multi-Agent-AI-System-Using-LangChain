@@ -1,10 +1,12 @@
 import asyncio
 import time
 
-import httpx
+from researchmind.gateway.policy import (
+    ordered_candidates,
+    recoverable_failure
+)
 
 from researchmind.providers.response import InvalidModelResponse
-from researchmind.providers.groq_provider import is_rate_limit
 
 
 class GatewayUnavailable(RuntimeError):
@@ -57,11 +59,11 @@ class ModelGateway:
 
         preferred = self.routes.get(task, self.primary)
 
-        return list(dict.fromkeys([
-            preferred,
-            self.primary,
-            *self.providers.keys()
-        ]))
+        return ordered_candidates(
+            self.providers,
+            preferred=preferred,
+            primary=self.primary
+        )
 
     async def generate(self, system, prompt):
 
@@ -120,24 +122,7 @@ class ModelGateway:
                     )
                 })
 
-                recoverable = (
-                    is_rate_limit(exc)
-                    or isinstance(exc, (
-                        InvalidModelResponse,
-                        TimeoutError,
-                        ConnectionError,
-                        httpx.TransportError
-                    ))
-                    or getattr(
-                        exc,
-                        "status_code",
-                        getattr(
-                            getattr(exc, "response", None),
-                            "status_code",
-                            None
-                        )
-                    ) in {429, 500, 502, 503, 504}
-                )
+                recoverable = recoverable_failure(exc)
 
                 if not recoverable:
                     raise
