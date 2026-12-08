@@ -18,6 +18,10 @@ class BodyLimitMiddleware:
 
         chunks = []
         size = 0
+        limit = (
+            min(self.max_bytes, 2_125_000)
+            if scope.get("path") == "/api/data/profile" else self.max_bytes
+        )
 
         while True:
 
@@ -29,7 +33,7 @@ class BodyLimitMiddleware:
             body = message.get("body", b"")
             size += len(body)
 
-            if size > self.max_bytes:
+            if size > limit:
 
                 response = JSONResponse(
                     {"detail": "Request body too large"},

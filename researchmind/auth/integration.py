@@ -181,7 +181,7 @@ def install_auth(
 
         if not user:
 
-            if path in {"/", "/admin", "/assistant"}:
+            if path in {"/", "/admin", "/assistant", "/data"}:
                 return RedirectResponse("/login", status_code=303)
 
             return JSONResponse(

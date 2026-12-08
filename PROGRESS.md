@@ -6,6 +6,8 @@
 - The original suite passed **245 tests** on a fresh Python 3.12 environment. MongoDB compatibility tests in that baseline primarily use mongomock.
 - Read-only checks of the hosted service reached the sign-in page, returned HTTP 200 for `/api/health`, and returned HTTP 401 for signed-out history. The live health response showed `live_enabled: true` while the committed Render Blueprint default is `0`. The deployed SHA, account settings and provider billing settings need dashboard verification.
 - Local MongoDB 7.0.22 replica-set tests exercise the enabled registration, atomic capacity and account deletion routes. CI has a reproducible replica-set step using an isolated MongoDB container.
+- The offline test suite passed 258 tests. The five replica-set tests run separately when a disposable MongoDB instance is available. Dependency checks, Python compilation and JavaScript syntax checks passed.
+- Chromium smoke tests at 1366 px and 390 px checked registration, navigation, streaming with a controlled provider, Markdown rendering, memory settings, temporary sessions, CSV profiling and notebook download. The mobile check caught a navigation link hidden in the research sidebar. The link now lives in the visible workspace header.
 - The upgrade introduced an administrator-only overview and single-use invitations, session versioning and credential-safe error responses. It adds shared provider usage limits and a private assistant with user-controlled personal memory.
 
 ## Audit findings

@@ -7,7 +7,11 @@
     const status = find("chatStatus");
     const dialog = find("manageDialog");
     const memoryDialog = find("memoryDialog");
-    const labels = {groq: "Groq", openrouter: "OpenRouter", ollama: "Local Ollama"};
+    const keyDialog = find("keyDialog");
+    const labels = {
+        groq: "Groq · shared", openrouter: "OpenRouter · shared",
+        ollama: "Local Ollama", "openrouter-personal": "OpenRouter · personal key"
+    };
     const api = "/api/chat";
     let models = [];
     let current = null;
@@ -53,10 +57,28 @@
     function modelConsent() {
         const selected = model.value;
         const external = selected === "auto"
-            ? models.some(item => item.id !== "ollama")
+            ? models.some(item => ["groq", "openrouter"].includes(item.id))
             : !!selected && selected !== "ollama";
         find("consentField").hidden = !external;
         find("externalConsent").required = external;
+    }
+
+    async function loadModels(preferred = model.value) {
+        const config = await readJson(api + "/config");
+        models = config.models;
+        find("openPersonalKey").hidden = !config.personal_key_available;
+        model.replaceChildren();
+        const shared = models.filter(item => item.id !== "openrouter-personal");
+        if (shared.length > 1) model.add(new Option("Automatic · shared models", "auto"));
+        for (const item of models) model.add(new Option(labels[item.id] + " · " + item.model, item.id));
+        if (!models.length) {
+            model.add(new Option("Unavailable", ""));
+            status.textContent = "No assistant model is configured for this account.";
+        }
+        if (Array.from(model.options).some(option => option.value === preferred)) model.value = preferred;
+        find("externalConsent").checked = false;
+        modelConsent();
+        syncComposer();
     }
 
     function syncComposer() {
@@ -354,17 +376,57 @@
         }
     });
 
+    const keyPath = api + "/keys/openrouter";
+    function showKey(connection) {
+        find("keyConnection").textContent = connection.masked
+            ? "Connected key " + connection.masked : "No personal key connected.";
+        find("removeKey").hidden = !connection.masked;
+    }
+    find("openPersonalKey").addEventListener("click", () => report((async () => {
+        showKey(await readJson(keyPath));
+        find("keyStatus").textContent = "";
+        find("keyInput").value = "";
+        if (!keyDialog.open) keyDialog.showModal();
+    })()));
+    keyDialog.addEventListener("close", () => { find("keyInput").value = ""; });
+    find("closeKey").addEventListener("click", () => keyDialog.close());
+    find("keyForm").addEventListener("submit", async event => {
+        event.preventDefault();
+        const save = find("saveKey");
+        save.disabled = true;
+        find("removeKey").disabled = true;
+        try {
+            const connection = await readJson(keyPath, {method: "PUT", data: {
+                key: find("keyInput").value.trim()
+            }});
+            showKey(connection);
+            await loadModels("openrouter-personal");
+            find("keyStatus").textContent = "Key validated and saved.";
+        } catch (error) {
+            find("keyStatus").textContent = error.message;
+        } finally {
+            find("keyInput").value = "";
+            save.disabled = false;
+            find("removeKey").disabled = false;
+        }
+    });
+    find("removeKey").addEventListener("click", async () => {
+        const remove = find("removeKey");
+        remove.disabled = true;
+        find("saveKey").disabled = true;
+        try {
+            showKey(await readJson(keyPath, {method: "DELETE"}));
+            await loadModels();
+            find("keyStatus").textContent = "Key disconnected.";
+        } catch (error) {
+            find("keyStatus").textContent = error.message;
+        } finally {
+            remove.disabled = false;
+            find("saveKey").disabled = false;
+        }
+    });
+
     render();
     report(refreshList());
-    report(readJson(api + "/config").then(config => {
-        models = config.models;
-        if (models.length > 1) model.add(new Option("Automatic", "auto"));
-        for (const item of models) model.add(new Option(labels[item.id] + " · " + item.model, item.id));
-        if (!models.length) {
-            model.add(new Option("Unavailable", ""));
-            status.textContent = "No assistant model is configured for this account.";
-        }
-        modelConsent();
-        syncComposer();
-    }));
+    report(loadModels());
 })();

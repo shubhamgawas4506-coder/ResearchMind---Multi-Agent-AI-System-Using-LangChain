@@ -26,6 +26,7 @@ from researchmind.api.quota import DailyQuota
 from researchmind.api.policy import PublicPolicy
 from researchmind.gateway.admission import GROQ_FREE_MODEL, ProviderAdmission
 from researchmind.chat.routes import install_chat
+from researchmind.data_analysis.routes import install_data_analysis
 from researchmind.auth.integration import (
     install_auth,
     current_owner
@@ -120,6 +121,7 @@ def create_app(db_path=None, auth_required=True):
         public_registration=policy.registration
     )
     install_chat(app, auth_store, deployment, policy, provider_admission, ROOT / "web")
+    install_data_analysis(app, deployment, auth_store, ROOT / "web")
 
     @app.exception_handler(RequestValidationError)
     async def invalid_request(request, exc):

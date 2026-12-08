@@ -14,6 +14,17 @@ class OpenRouterProvider:
         self.key = key
         self.admission = admission
 
+    async def validate(self):
+        async with httpx.AsyncClient(timeout=12, trust_env=False) as client:
+            response = await client.get(
+                "https://openrouter.ai/api/v1/key",
+                headers={"Authorization": "Bearer " + self.key}
+            )
+            if response.status_code in {401, 403}:
+                return False
+            response.raise_for_status()
+            return isinstance(response.json().get("data"), dict)
+
     async def stream(self, messages):
         reservation = await self.admission.admit("openrouter") if self.admission else None
         async with httpx.AsyncClient(timeout=35, trust_env=False) as client:

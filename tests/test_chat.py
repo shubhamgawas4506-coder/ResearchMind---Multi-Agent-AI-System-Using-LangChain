@@ -1,3 +1,4 @@
+import base64
 import json
 
 import httpx
@@ -7,6 +8,7 @@ from fastapi.testclient import TestClient
 from researchmind.api.main import create_app
 from researchmind.gateway.chat import ChatGateway
 from researchmind.gateway.router import GatewayUnavailable
+from researchmind.providers.openrouter import OpenRouterProvider
 
 
 BASE = "/api/chat/conversations"
@@ -153,6 +155,49 @@ def test_personal_memory_is_opt_in_isolated_and_excluded_from_temporary_chat(wor
     assert first.put(path, json={"revision": 1, "enabled": False, "notes": []}).status_code == 200
     complete(first, conversation, "More on ResearchMind")
     assert note not in model.calls[-1][0]["content"]
+
+
+def test_personal_openrouter_key_is_encrypted_explicit_and_owner_scoped(tmp_path, monkeypatch):
+    monkeypatch.setenv("RESEARCH_CHAT_ENABLED", "1")
+    monkeypatch.setenv("RESEARCH_BYOK_ENABLED", "1")
+    monkeypatch.setenv("RESEARCH_BYOK_ENCRYPTION_KEY", base64.urlsafe_b64encode(b"t" * 32).decode())
+    monkeypatch.setenv("RESEARCH_OPENROUTER_ENABLED", "0")
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    key = "sk-or-v1-test-do-not-use-abcd"
+    invoked = []
+
+    async def validate(provider):
+        return provider.key == key
+
+    async def stream(provider, messages):
+        invoked.append(provider.key)
+        yield "Personal response"
+
+    monkeypatch.setattr(OpenRouterProvider, "validate", validate)
+    monkeypatch.setattr(OpenRouterProvider, "stream", stream)
+    database = tmp_path / "byok.db"
+    app = create_app(database)
+    fixture = FixtureModel()
+    app.state.chat_gateway.providers["ollama"] = fixture
+    path = "/api/chat/keys/openrouter"
+
+    with register(app, "alice") as first, register(app, "bobby") as second:
+        result = first.put(path, json={"key": key})
+        assert result.json() == {"masked": "••••abcd"}
+        assert key.encode() not in database.read_bytes()
+        assert second.get(path).json() == {"masked": None}
+        assert first.put(path, json={"key": key + "x"}).status_code == 400
+        assert first.get(path).json() == {"masked": "••••abcd"}
+        payload = {"message": "Hello", "model": "openrouter-personal", "consent": True}
+        assert second.post("/api/chat/temporary", json=payload).status_code == 503
+        assert first.post("/api/chat/temporary", json={**payload, "consent": False}).status_code == 400
+        assert first.post("/api/chat/temporary", json={"message": "Hello", "model": "auto"}).status_code == 200
+        assert not invoked
+        answer = first.post("/api/chat/temporary", json=payload)
+        assert json.loads(answer.text.splitlines()[-1])["messages"][-1]["content"] == "Personal response"
+        assert invoked == [key]
+        assert first.delete(path).json() == {"masked": None}
+        assert first.post("/api/chat/temporary", json=payload).status_code == 503
 
 
 @pytest.mark.asyncio

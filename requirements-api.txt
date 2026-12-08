@@ -11,3 +11,7 @@ uvicorn
 mcp>=1.0,<2
 reportlab
 python-docx
+cryptography
+python-multipart
+openpyxl
+defusedxml

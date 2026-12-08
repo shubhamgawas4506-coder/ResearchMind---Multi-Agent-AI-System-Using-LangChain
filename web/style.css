@@ -3517,7 +3517,6 @@ dialog.rm-confirm-dialog::backdrop {
     display: flex;
     flex-wrap: wrap;
     gap: .6rem;
-    margin: .65rem 0 1rem;
 }
 .workspace-nav a {
     color: inherit;

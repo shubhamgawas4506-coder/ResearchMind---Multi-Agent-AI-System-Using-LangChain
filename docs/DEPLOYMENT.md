@@ -29,11 +29,22 @@ On Windows PowerShell, activate with `.\.venv\Scripts\Activate.ps1`. Open [the l
 | Service | Budget or data condition | Operator check |
 |---|---|---|
 | Groq | The public setting is restricted to `openai/gpt-oss-20b`. The shared default is 100 attempted calls per UTC day. Groq enforces its own request and token limits and may retain data under account settings. | Verify permitted model and end-user use, free plan, provider budget and applicable data controls. See [rate limits](https://console.groq.com/docs/rate-limits), [services agreement](https://console.groq.com/docs/legal/services-agreement) and [retention](https://trust.groq.com/faq). |
-| Tavily | The provider documents 1,000 free credits monthly and one per basic search. The app reserves up to 800 UTC calendar month credits by default, before basic requests. | Disable pay-as-you-go and publish applicable downstream use and privacy terms. Confirm the provider’s billing cycle. See [credits](https://docs.tavily.com/documentation/api-credits) and [API legal guidance](https://www.tavily.com/legal). |
+| Tavily | The provider documents 1,000 free credits monthly and one per basic search. The app reserves up to 800 UTC calendar month credits by default, before basic requests. | Disable pay-as-you-go and publish applicable downstream use and privacy terms. Confirm the provider’s billing cycle. See [credits](https://docs.tavily.com/documentation/api-credits) and [permitted use](https://help.tavily.com/articles/5880393096-permitted-use-customer-applications). |
 | OpenRouter | Optional assistant integration. Requests use `openrouter/free` with a zero maximum price, ZDR and data collection denied. The shared default is 40 attempts per UTC day. Availability can be zero for the permitted routes. | Keep the account’s prompt logging off. Verify terms and model provider restrictions before enabling `RESEARCH_OPENROUTER_ENABLED=1` with an `OPENROUTER_API_KEY`. See [free routing](https://openrouter.ai/collections/free-models) and [terms](https://openrouter.ai/terms). |
 | Gemini | Unavailable. The API terms include restrictions covering services likely to be accessed by under-18 users, and data handling differs between paid and unpaid access. | Review the [official terms](https://ai.google.dev/gemini-api/terms) before considering a compatible integration. |
+| arXiv and Crossref | Existing academic sources provide metadata and abstracts. Access and redistribution have provider-specific conditions. | Review applicable licenses and public rate limits before expanding traffic. See [arXiv API terms](https://info.arxiv.org/help/api/tou.html) and [Crossref access](https://www.crossref.org/documentation/retrieve-metadata/rest-api/access-and-authentication/). |
 | Atlas | Free clusters cap storage at 0.5 GB and throttle throughput. | Monitor database and index usage, tune account and report caps, and use an isolated replica set for tests. See [Atlas limits](https://www.mongodb.com/docs/atlas/reference/free-shared-limitations/). |
 | Render | Free services sleep, use ephemeral storage and have bandwidth and build limits. Render can charge for outbound bandwidth when a payment method is linked. | Verify the workspace has no payment method or paid services for a strict ₹0 deployment. See [Render free service limits](https://render.com/docs/free). |
 | GitHub Actions | Standard hosted runners in public repositories are free. Scheduled jobs can be delayed. | Keep workloads within the [standard-runner terms](https://docs.github.com/en/actions/concepts/billing-and-usage). |
 
 The UI indicates when no model is available and never switches to a paid model. Live credentials, usage and billing are validated separately from offline and replica-set suites.
+
+## Personal OpenRouter keys
+
+Enable the assistant and set `RESEARCH_BYOK_ENABLED=1`. Configure a stable, private `RESEARCH_BYOK_ENCRYPTION_KEY` containing 32 random bytes encoded as URL-safe Base64. Generate it on an authorized machine with the following command and place the output directly in your secret manager.
+
+```bash
+python -c "import secrets; print(secrets.token_urlsafe(32) + '=')"
+```
+
+Each approved user can validate, replace or disconnect their own key in the assistant. Personal requests are explicit and use the same zero-price OpenRouter routing constraints. The operator’s shared key is optional. Changing the encryption key without a migration requires users to reconnect their keys. Keep provider-side prompt logging disabled for the intended accounts.

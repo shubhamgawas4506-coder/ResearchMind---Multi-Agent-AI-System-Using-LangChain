@@ -16,10 +16,12 @@
         <nav class="workspace-links" aria-label="Workspace">
             <a href="/assistant" aria-current="page">Assistant</a>
             <a href="/">Research</a>
+            <a href="/data">Data</a>
         </nav>
         <button id="newChat" class="primary" type="button">New conversation</button>
         <button id="temporaryChat" type="button">Temporary conversation</button>
         <button id="openMemory" type="button">Personal memory</button>
+        <button id="openPersonalKey" type="button" hidden>Personal model key</button>
         <label class="search-label" for="chatSearch">Conversations</label>
         <input id="chatSearch" type="search" maxlength="100" placeholder="Search conversations">
         <label class="checkbox-row"><input id="showArchived" type="checkbox"> Show archived</label>
@@ -64,6 +66,21 @@
             <p id="dialogText"></p>
             <label id="renameField">Conversation title <input id="newTitle" maxlength="80"></label>
             <div><button value="cancel" type="submit">Cancel</button><button id="confirmAction" class="primary" value="confirm" type="submit">Confirm</button></div>
+        </form>
+    </dialog>
+    <dialog id="keyDialog">
+        <form id="keyForm">
+            <h2>Personal OpenRouter key</h2>
+            <p>Your key can be selected explicitly for zero-price chat models.</p>
+            <p id="keyConnection"></p>
+            <label for="keyInput">New API key</label>
+            <input id="keyInput" type="password" minlength="16" maxlength="256" autocomplete="off" required>
+            <p id="keyStatus" role="status"></p>
+            <div>
+                <button id="removeKey" class="danger" type="button" hidden>Disconnect</button>
+                <button id="closeKey" type="button">Close</button>
+                <button id="saveKey" class="primary" type="submit">Validate and save</button>
+            </div>
         </form>
     </dialog>
     <dialog id="memoryDialog">

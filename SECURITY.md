@@ -10,7 +10,9 @@ The supported deployment interface is FastAPI. Public deployments require HTTPS,
 - Public registration fails closed unless both registration and atomic flags are on. Invitations expire after 24 hours, are stored as digests and can be redeemed only once. Administrators are provisioned out of band by a database operator.
 - Research reports and assistant histories are filtered by the authenticated account identifier. Permanent deletion includes personal memory, conversations, sessions and owned reports. Access checks and transactional tests cover the hosted code paths with disposable data.
 - Shared external providers require operator confirmation of no-billing account settings. External assistant context requires user consent. OpenRouter requests cap price at zero, require zero-data-retention routing and deny data collection.
+- Personal OpenRouter keys use AES-256-GCM with owner-scoped authenticated data and a server-provided master key. The UI receives a masked suffix. Automatic routing, account exports and other users' requests never read the personal key.
 - The public assistant does not accept arbitrary executable files, run user code, or call external tools.
+- The dataset profiler limits upload, archive, row and column sizes. It reads cached spreadsheet values without evaluating formulas, rejects linked and embedded workbook parts, and does not persist datasets.
 
 ## Reporting
 

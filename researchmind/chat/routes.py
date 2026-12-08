@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Annotated, Literal
 from uuid import UUID
 
+import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
@@ -15,12 +16,16 @@ from pymongo.errors import PyMongoError
 
 from researchmind.api.quota import DailyQuota
 from researchmind.auth.mongo_store import MongoAuthStore
+from researchmind.auth.limiter import RateLimiter
+from researchmind.auth.mongo_limiter import MongoRateLimiter
+from researchmind.chat.credentials import CredentialError, create_vault
 from researchmind.chat.memory import MongoPersonalMemory, SQLitePersonalMemory, select_notes
 from researchmind.chat.storage import (
     MAX_TRANSCRIPT_BYTES, CapacityReached, MongoConversations, SQLiteConversations, new_conversation
 )
-from researchmind.gateway.chat import create_chat_gateway
+from researchmind.gateway.chat import ChatGateway, create_chat_gateway
 from researchmind.gateway.router import GatewayUnavailable
+from researchmind.providers.openrouter import OpenRouterProvider
 
 
 SYSTEM = (
@@ -32,7 +37,7 @@ NEW_TITLE = "New conversation"
 MAX_MESSAGES = 40
 MAX_CONTEXT_CHARS = 8_000
 MAX_ANSWER_CHARS = 8_000
-Model = Literal["auto", "groq", "openrouter", "ollama"]
+Model = Literal["auto", "groq", "openrouter", "ollama", "openrouter-personal"]
 
 
 class UpdateConversation(BaseModel):
@@ -70,6 +75,10 @@ class MemoryUpdate(BaseModel):
     revision: int = Field(ge=0)
     enabled: bool
     notes: list[Annotated[str, Field(min_length=1, max_length=500)]] = Field(max_length=20)
+
+
+class OpenRouterKey(BaseModel):
+    key: str = Field(min_length=16, max_length=256, pattern=r"^[!-~]+$", repr=False)
 
 
 def context_for(messages, notes):
@@ -127,6 +136,15 @@ def install_chat(app, auth, deployment, policy, admission, web_root):
     use_mongo = isinstance(auth, MongoAuthStore)
     store = MongoConversations(auth) if use_mongo else SQLiteConversations(auth)
     personal_memory = MongoPersonalMemory(auth) if use_mongo else SQLitePersonalMemory(auth)
+    vault = create_vault(auth, use_mongo)
+    validation_limit = None
+    if vault:
+        if use_mongo:
+            validation_limit = MongoRateLimiter(
+                auth.users.database["rate_limits"], "personal_key_validation", limit=6, window=3600
+            )
+        else:
+            validation_limit = RateLimiter(limit=6, window=3600)
     quota = (
         DailyQuota(auth.users.database["chat_daily_quotas"], global_limit=30, user_limit=8)
         if deployment.public else None
@@ -165,10 +183,16 @@ def install_chat(app, auth, deployment, policy, admission, web_root):
     def available_models(user):
         if deployment.public and not policy.live_allowed(user["username"]):
             return []
-        return [
+        models = [
             {"id": name, "model": provider.model}
             for name, provider in gateway.providers.items()
         ]
+        if vault and vault.has_key(user["id"]):
+            models.append({"id": "openrouter-personal", "model": OpenRouterProvider.model})
+        return models
+
+    def byok_available(user):
+        return bool(vault and (not deployment.public or policy.live_allowed(user["username"])))
 
     @router.get("/assistant", include_in_schema=False)
     def assistant_page(owner: str = owner_dep):
@@ -176,7 +200,38 @@ def install_chat(app, auth, deployment, policy, admission, web_root):
 
     @router.get("/api/chat/config")
     def config(user: dict = Depends(current_user)):
-        return {"models": available_models(user), "max_messages": MAX_MESSAGES}
+        return {"models": available_models(user), "max_messages": MAX_MESSAGES,
+                "personal_key_available": byok_available(user)}
+
+    @router.get("/api/chat/keys/openrouter")
+    def key_status(user: dict = Depends(current_user)):
+        if not byok_available(user):
+            raise HTTPException(503, "Personal keys are unavailable")
+        return vault.status(user["id"])
+
+    @router.put("/api/chat/keys/openrouter")
+    async def replace_key(body: OpenRouterKey, user: dict = Depends(current_user)):
+        owner = user["id"]
+        if not byok_available(user):
+            raise HTTPException(503, "Personal keys are unavailable")
+        if not await asyncio.to_thread(validation_limit.allow, owner):
+            raise HTTPException(429, "Key validation limit reached")
+        try:
+            valid = await OpenRouterProvider(body.key).validate()
+        except (httpx.HTTPError, ValueError) as exc:
+            raise HTTPException(503, "OpenRouter key validation unavailable") from exc
+        if not valid:
+            raise HTTPException(400, "OpenRouter did not accept this key")
+        if not await asyncio.to_thread(vault.save, owner, body.key):
+            raise HTTPException(401, "Account no longer exists")
+        return await asyncio.to_thread(vault.status, owner)
+
+    @router.delete("/api/chat/keys/openrouter")
+    def remove_key(user: dict = Depends(current_user)):
+        if not vault:
+            raise HTTPException(503, "Personal keys are unavailable")
+        vault.delete(user["id"])
+        return {"masked": None}
 
     @router.get("/api/chat/memory")
     def get_memory(owner: str = owner_dep):
@@ -255,10 +310,11 @@ def install_chat(app, auth, deployment, policy, admission, web_root):
 
     def ensure_model(user, model, consent):
         available = {item["id"] for item in available_models(user)}
-        if not available or (model != "auto" and model not in available):
+        shared = available - {"openrouter-personal"}
+        if (model == "auto" and not shared) or (model != "auto" and model not in available):
             raise HTTPException(503, "No selected model is available")
-        if not consent and (model in {"groq", "openrouter"} or (
-            model == "auto" and available.intersection({"groq", "openrouter"})
+        if not consent and (model in {"groq", "openrouter", "openrouter-personal"} or (
+            model == "auto" and shared.intersection({"groq", "openrouter"})
         )):
             raise HTTPException(400, "Confirm external model processing before sending")
 
@@ -266,6 +322,15 @@ def install_chat(app, auth, deployment, policy, admission, web_root):
         ensure_model(user, body.model, body.consent)
         owner = user["id"]
         key = conversation["id"] if conversation else None
+        selected_gateway = gateway
+        if body.model == "openrouter-personal":
+            try:
+                token = vault.reveal(owner)
+            except CredentialError as exc:
+                raise HTTPException(503, str(exc)) from exc
+            if not token:
+                raise HTTPException(409, "Connect a personal OpenRouter key first")
+            selected_gateway = ChatGateway({body.model: OpenRouterProvider(token)})
 
         async def generate_stream():
             if slots.locked() or key in active_conversations:
@@ -289,7 +354,9 @@ def install_chat(app, auth, deployment, policy, admission, web_root):
                             yield event("error", message="Account no longer exists.")
                             return
                         notes = select_notes(preferences, messages[-1]["content"])
-                    async with aclosing(gateway.stream(body.model, context_for(messages, notes))) as chunks:
+                    async with aclosing(
+                        selected_gateway.stream(body.model, context_for(messages, notes))
+                    ) as chunks:
                         async for selected, text in chunks:
                             if provider is None:
                                 provider = selected

@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>ResearchMind | Data</title>
+    <link rel="icon" href="/static/favicon.svg">
+    <link rel="stylesheet" href="/static/assistant.css">
+    <link rel="stylesheet" href="/static/data.css">
+    <script src="/static/session.js" defer></script>
+    <script src="/static/data.js" defer></script>
+</head>
+<body class="data-page">
+    <aside class="history-panel">
+        <a class="wordmark" href="/assistant"><span aria-hidden="true">R.</span> ResearchMind</a>
+        <nav class="workspace-links" aria-label="Workspace">
+            <a href="/assistant">Assistant</a>
+            <a href="/">Research</a>
+            <a href="/data" aria-current="page">Data</a>
+        </nav>
+        <div class="account-row"><span id="accountName"></span><button id="logoutButton" type="button">Sign out</button></div>
+    </aside>
+    <main class="data-main">
+        <header>
+            <h1>Dataset profiler</h1>
+            <p>Inspect a CSV or the first sheet of an XLSX file. ResearchMind processes the upload for this report and does not retain the dataset.</p>
+        </header>
+        <form id="dataForm">
+            <label for="dataset">Dataset file</label>
+            <input id="dataset" type="file" name="file"
+                   accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required>
+            <button id="profileData" class="primary" type="submit">Analyze</button>
+            <p>Up to 2 MiB, 5,000 data rows and 60 columns. The first row contains the column names.</p>
+        </form>
+        <p id="dataStatus" role="status"></p>
+        <section id="dataReport" hidden>
+            <header class="data-report-head">
+                <h2 id="reportName"></h2>
+                <div>
+                    <button id="downloadProfile" type="button">Export profile</button>
+                    <button id="downloadNotebook" type="button">Download notebook</button>
+                </div>
+            </header>
+            <dl id="datasetSummary"></dl>
+            <section>
+                <h3>Column profile</h3>
+                <div id="columnTable" class="data-table"></div>
+            </section>
+            <section id="distributionPanel" hidden>
+                <h3>Value distribution</h3>
+                <label for="chartColumn">Numeric column</label>
+                <select id="chartColumn"></select>
+                <ul id="histogram"></ul>
+            </section>
+            <section id="correlationPanel" hidden>
+                <h3>Pearson correlations</h3>
+                <p id="correlationScope"></p>
+                <div id="correlationTable" class="data-table"></div>
+            </section>
+            <section>
+                <h3>Preview</h3>
+                <div id="previewTable" class="data-table"></div>
+            </section>
+        </section>
+    </main>
+</body>
+</html>

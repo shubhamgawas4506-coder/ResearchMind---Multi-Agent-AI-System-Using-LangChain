@@ -8,7 +8,8 @@ FastAPI serves the ResearchMind workspace, authentication, the research API, the
 | Research | Dependency-aware planning, search, evidence collection, retrieval, writing, heuristic claims and citation checks, revision and exports |
 | Assistant | Bounded text context, NDJSON streaming, cancellation, saved and temporary threads, search, branching, revision-checked writes and export |
 | Personal memory | Deduplicated user-entered notes and opt-in lexical matching. Temporary conversations never load personal memory |
-| Model providers | Per-run research gateway and assistant streaming router. MongoDB admission counters limit shared calls and count returned token usage |
+| Dataset profiler | Temporary upload processing, bounded CSV and XLSX parsing, descriptive statistics and browser downloads |
+| Model providers | Per-run research gateway and assistant streaming router. MongoDB admission counters limit shared calls and count returned token usage. Personal OpenRouter keys use server-side, owner-bound encryption |
 | Storage | SQLite locally. MongoDB public accounts, sessions, conversations, reports, preferences, invite digests and quotas |
 | Local MCP | Stdio-only research history, retrieval and evidence tools |
 
