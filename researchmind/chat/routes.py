@@ -3,6 +3,7 @@
 import asyncio
 import json
 import logging
+import os
 from contextlib import aclosing
 from pathlib import Path
 from typing import Annotated, Literal
@@ -26,6 +27,11 @@ from researchmind.chat.storage import (
 from researchmind.gateway.chat import ChatGateway, create_chat_gateway
 from researchmind.gateway.router import GatewayUnavailable
 from researchmind.providers.openrouter import OpenRouterProvider
+from researchmind.providers.personal import (
+    PERSONAL_MODELS,
+    create_personal_provider,
+    validate_personal_key
+)
 
 
 SYSTEM = (
@@ -37,7 +43,10 @@ NEW_TITLE = "New conversation"
 MAX_MESSAGES = 40
 MAX_CONTEXT_CHARS = 8_000
 MAX_ANSWER_CHARS = 8_000
-Model = Literal["auto", "groq", "gemini", "openrouter", "ollama", "openrouter-personal"]
+Model = Literal[
+    "auto", "groq", "gemini", "openrouter", "ollama",
+    "openrouter-personal", "groq-personal", "gemini-personal"
+]
 
 
 class UpdateConversation(BaseModel):
@@ -137,6 +146,16 @@ def install_chat(app, auth, deployment, policy, admission, web_root):
     store = MongoConversations(auth) if use_mongo else SQLiteConversations(auth)
     personal_memory = MongoPersonalMemory(auth) if use_mongo else SQLitePersonalMemory(auth)
     vault = create_vault(auth, use_mongo)
+    personal_vaults = {}
+
+    if vault:
+        for provider in PERSONAL_MODELS:
+            flag = "RESEARCH_BYOK_" + provider.upper() + "_ENABLED"
+            if os.getenv(flag, "0") == "1":
+                personal_vaults[provider] = create_vault(
+                    auth, use_mongo, provider
+                )
+
     validation_limit = None
     if vault:
         if use_mongo:
@@ -189,6 +208,14 @@ def install_chat(app, auth, deployment, policy, admission, web_root):
         ]
         if vault and vault.has_key(user["id"]):
             models.append({"id": "openrouter-personal", "model": OpenRouterProvider.model})
+
+        for provider, personal_vault in personal_vaults.items():
+            if personal_vault.has_key(user["id"]):
+                models.append({
+                    "id": provider + "-personal",
+                    "model": PERSONAL_MODELS[provider]
+                })
+
         return models
 
     def byok_available(user):
@@ -201,7 +228,11 @@ def install_chat(app, auth, deployment, policy, admission, web_root):
     @router.get("/api/chat/config")
     def config(user: dict = Depends(current_user)):
         return {"models": available_models(user), "max_messages": MAX_MESSAGES,
-                "personal_key_available": byok_available(user)}
+                "personal_key_available": byok_available(user),
+                "personal_providers": (
+                    ["openrouter", *personal_vaults]
+                    if byok_available(user) else []
+                )}
 
     @router.get("/api/chat/keys/openrouter")
     def key_status(user: dict = Depends(current_user)):
@@ -231,6 +262,64 @@ def install_chat(app, auth, deployment, policy, admission, web_root):
         if not vault:
             raise HTTPException(503, "Personal keys are unavailable")
         vault.delete(user["id"])
+        return {"masked": None}
+
+    def get_personal_vault(provider, user, require_live=True):
+        selected = personal_vaults.get(provider)
+
+        if selected is None or (
+            require_live and not byok_available(user)
+        ):
+            raise HTTPException(503, "Personal provider unavailable")
+
+        return selected
+
+    @router.get("/api/chat/keys/{provider}")
+    def personal_key_status(
+        provider: Literal["groq", "gemini"],
+        user: dict = Depends(current_user)
+    ):
+        selected = get_personal_vault(provider, user)
+        return selected.status(user["id"])
+
+    @router.put("/api/chat/keys/{provider}")
+    async def replace_personal_key(
+        provider: Literal["groq", "gemini"],
+        body: OpenRouterKey,
+        user: dict = Depends(current_user)
+    ):
+        owner = user["id"]
+        selected = get_personal_vault(provider, user)
+
+        if not await asyncio.to_thread(validation_limit.allow, owner):
+            raise HTTPException(429, "Key validation limit reached")
+
+        try:
+            valid = await validate_personal_key(provider, body.key)
+        except (httpx.HTTPError, ValueError, TypeError):
+            raise HTTPException(
+                503, "Provider key validation unavailable"
+            ) from None
+
+        if not valid:
+            raise HTTPException(
+                400, "Key or selected model was not accepted"
+            )
+
+        if not await asyncio.to_thread(selected.save, owner, body.key):
+            raise HTTPException(401, "Account no longer exists")
+
+        return await asyncio.to_thread(selected.status, owner)
+
+    @router.delete("/api/chat/keys/{provider}")
+    def remove_personal_key(
+        provider: Literal["groq", "gemini"],
+        user: dict = Depends(current_user)
+    ):
+        selected = get_personal_vault(
+            provider, user, require_live=False
+        )
+        selected.delete(user["id"])
         return {"masked": None}
 
     @router.get("/api/chat/memory")
@@ -310,10 +399,16 @@ def install_chat(app, auth, deployment, policy, admission, web_root):
 
     def ensure_model(user, model, consent):
         available = {item["id"] for item in available_models(user)}
-        shared = available - {"openrouter-personal"}
+        shared = {
+            name for name in available
+            if not name.endswith("-personal")
+        }
         if (model == "auto" and not shared) or (model != "auto" and model not in available):
             raise HTTPException(503, "No selected model is available")
-        if not consent and (model in {"groq", "gemini", "openrouter", "openrouter-personal"} or (
+        if not consent and (model in {
+            "groq", "gemini", "openrouter", "openrouter-personal",
+            "groq-personal", "gemini-personal"
+        } or (
             model == "auto" and shared.intersection({"groq", "gemini", "openrouter"})
         )):
             raise HTTPException(400, "Confirm external model processing before sending")
@@ -331,6 +426,33 @@ def install_chat(app, auth, deployment, policy, admission, web_root):
             if not token:
                 raise HTTPException(409, "Connect a personal OpenRouter key first")
             selected_gateway = ChatGateway({body.model: OpenRouterProvider(token)})
+
+        elif body.model.endswith("-personal"):
+            provider = body.model.removesuffix("-personal")
+            selected = get_personal_vault(provider, user)
+
+            try:
+                token = selected.reveal(owner)
+            except CredentialError:
+                raise HTTPException(
+                    503, "Reconnect your personal provider key"
+                ) from None
+
+            if not token:
+                raise HTTPException(409, "Connect a personal key first")
+
+            try:
+                personal_provider = create_personal_provider(
+                    provider, token
+                )
+            except Exception:
+                raise HTTPException(
+                    503, "Personal provider unavailable"
+                ) from None
+
+            selected_gateway = ChatGateway({
+                body.model: personal_provider
+            })
 
         async def generate_stream():
             if slots.locked() or key in active_conversations:

@@ -59,6 +59,10 @@ services:
         value: "50000"
       - key: RESEARCH_OPENROUTER_DAILY_TOKENS
         value: "50000"
+      - key: RESEARCH_BYOK_GROQ_ENABLED
+        value: "0"
+      - key: RESEARCH_BYOK_GEMINI_ENABLED
+        value: "0"
       - key: RESEARCH_BYOK_ENABLED
         value: "0"
       - key: RESEARCH_GLOBAL_DAILY_LIMIT

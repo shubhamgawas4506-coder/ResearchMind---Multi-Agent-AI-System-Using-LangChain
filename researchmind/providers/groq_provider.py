@@ -47,17 +47,20 @@ def retry_delay(exc, attempt):
 
 class GroqProvider:
 
-    def __init__(self, admission=None):
+    def __init__(self, admission=None, key=None, model=None):
 
-        self.model = os.getenv(
+        self.model = model or os.getenv(
             "GROQ_MODEL",
             "openai/gpt-oss-20b"
         )
 
-        if not os.getenv("GROQ_API_KEY"):
+        selected_key = key if key is not None else os.getenv("GROQ_API_KEY")
+
+        if not selected_key:
             raise RuntimeError("GROQ_API_KEY is missing")
 
         self.client = ChatGroq(
+            api_key=selected_key,
             model=self.model,
             temperature=0,
             timeout=30,
