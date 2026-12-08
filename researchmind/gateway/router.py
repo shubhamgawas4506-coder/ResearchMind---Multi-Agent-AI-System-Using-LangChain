@@ -3,7 +3,8 @@ import time
 
 from researchmind.gateway.policy import (
     ordered_candidates,
-    recoverable_failure
+    recoverable_failure,
+    task_routes
 )
 
 from researchmind.providers.response import InvalidModelResponse
@@ -32,7 +33,9 @@ class ModelGateway:
 
         self.providers = providers
         self.primary = primary
-        self.routes = routes or {}
+        self.routes = task_routes(
+            providers, primary, routes
+        )
         self.max_attempts = max_attempts
         self.timeout = timeout
         self.attempts = 0
@@ -102,6 +105,9 @@ class ModelGateway:
                 self.metrics.append({
                     "provider": name,
                     "task": task,
+                    "preferred_provider": self.routes.get(
+                        task, self.primary
+                    ),
                     "status": "completed",
                     "duration": round(
                         time.monotonic() - started, 3
@@ -115,6 +121,9 @@ class ModelGateway:
                 self.metrics.append({
                     "provider": name,
                     "task": task,
+                    "preferred_provider": self.routes.get(
+                        task, self.primary
+                    ),
                     "status": "failed",
                     "error": type(exc).__name__,
                     "duration": round(

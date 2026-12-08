@@ -1,5 +1,7 @@
 """Shared provider selection and failure classification."""
 
+import os
+
 import httpx
 
 from researchmind.gateway.admission import ProviderBudgetExhausted
@@ -82,3 +84,52 @@ def ordered_candidates(
         name for name in dict.fromkeys(candidates)
         if name is not None and name in providers
     ]
+
+
+# Preferences, not measured provider quality rankings.
+DEFAULT_TASK_ROUTES = {
+    "planning": "groq",
+    "writing": "gemini",
+    "review": "groq",
+    "revision": "gemini",
+    "general": "groq"
+}
+
+
+def task_routes(providers, primary, overrides=None):
+    """Resolve preferences using only already eligible providers."""
+
+    overrides = overrides or {}
+
+    if os.getenv("RESEARCH_TASK_ROUTING_ENABLED", "0") != "1":
+        return dict(overrides)
+
+    routes = {}
+
+    for task, default in DEFAULT_TASK_ROUTES.items():
+        configured = os.getenv(
+            "RESEARCH_ROUTE_" + task.upper(),
+            default
+        ).strip().lower()
+
+        # Never override demo or explicitly local execution.
+        if primary != "groq":
+            routes[task] = primary
+            continue
+
+        # Automatic routing cannot select personal credentials.
+        if configured not in {
+            "groq", "gemini", "openrouter"
+        }:
+            configured = primary
+
+        routes[task] = (
+            configured
+            if configured in providers
+            else primary
+        )
+
+    # Explicit constructor routes retain precedence.
+    routes.update(overrides)
+
+    return routes

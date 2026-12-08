@@ -39,6 +39,18 @@ services:
         value: "0"
       - key: RESEARCH_GEMINI_DAILY_CALLS
         value: "10"
+      - key: RESEARCH_TASK_ROUTING_ENABLED
+        value: "0"
+      - key: RESEARCH_ROUTE_PLANNING
+        value: "groq"
+      - key: RESEARCH_ROUTE_WRITING
+        value: "gemini"
+      - key: RESEARCH_ROUTE_REVIEW
+        value: "groq"
+      - key: RESEARCH_ROUTE_REVISION
+        value: "gemini"
+      - key: RESEARCH_ROUTE_GENERAL
+        value: "groq"
       - key: RESEARCH_BYOK_ENABLED
         value: "0"
       - key: RESEARCH_GLOBAL_DAILY_LIMIT
